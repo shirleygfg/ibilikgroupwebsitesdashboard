@@ -1,6 +1,7 @@
 """Refresh the dashboard data from Windsor.ai (run by GitHub Actions every 6 hours).
 Needs the repository secret WINDSOR_API_KEY. Writes data/manifest.json and data/r/<from>_<to>/<source>.json.
-Date presets match the dashboard: yesterday, last 7/28/30/90 days, this month, last month (Malaysia time),
+Date presets match the dashboard: yesterday, last 7/28/30/90 days, this month, last month, this year,
+last 12 months, last year and the year before (Malaysia time),
 each with a previous-period and a same-period-last-year comparison."""
 import json, os, sys, time, datetime as dt, urllib.parse, urllib.request, shutil
 from concurrent.futures import ThreadPoolExecutor
@@ -21,6 +22,11 @@ def preset(k):
     if k == 'last90': return back(90)
     if k == 'thismonth':
         f = TODAY.replace(day=1); return (f, TODAY) if f > Y else (f, Y)
+    if k == 'thisyear':
+        f = TODAY.replace(month=1, day=1); return (f, TODAY) if f > Y else (f, Y)
+    if k == 'last365': return back(365)
+    if k == 'lastyear': return (dt.date(TODAY.year - 1, 1, 1), dt.date(TODAY.year - 1, 12, 31))
+    if k == 'yearbefore': return (dt.date(TODAY.year - 2, 1, 1), dt.date(TODAY.year - 2, 12, 31))
     if k == 'lastmonth':
         l = TODAY.replace(day=1) - dt.timedelta(days=1); return (l.replace(day=1), l)
     return back(30)
@@ -60,7 +66,7 @@ def windsor(src, a, b, mn=None):
             print(f'  retry {i + 1} {src} {a}..{b}: {str(e).replace(KEY, "***")[:200]}', flush=True); time.sleep(20 * (i + 1))
     raise RuntimeError(f'{src} {a}..{b} failed')
 
-PRESETS = ['yesterday', 'last7', 'last28', 'last30', 'last90', 'thismonth', 'lastmonth']
+PRESETS = ['yesterday', 'last7', 'last28', 'last30', 'last90', 'thismonth', 'lastmonth', 'thisyear', 'last365', 'lastyear', 'yearbefore']
 man = {'updated': dt.datetime.now(MYT).strftime('%Y-%m-%d %H:%M MYT'), 'today': iso(TODAY), 'gsc_start': iso(GSC_START), 'presets': {}, 'cmp': {}}
 jobs = {}
 for k in PRESETS:

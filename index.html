@@ -258,8 +258,9 @@ html,body{background:#fff!important;color-scheme:light}
 <section class="card datebar" id="datebar" aria-label="Date range and comparison">
   <div class="row">
     <label class="fld">Date range<select class="dash-select" id="dr-preset">
-      <option value="yesterday">Yesterday</option><option value="last7">Last 7 days</option><option value="last14">Last 14 days</option><option value="last28">Last 28 days</option><option value="last30">Last 30 days</option><option value="last90">Last 90 days</option><option value="thismonth">This month</option><option value="lastmonth">Last month</option><option value="thisyear">This year</option><option value="custom">Custom</option>
-    </select></label>
+      <option value="yesterday">Yesterday</option><option value="last7">Last 7 days</option><option value="last14">Last 14 days</option><option value="last28">Last 28 days</option><option value="last30">Last 30 days</option><option value="last90">Last 90 days</option><option value="thismonth">This month</option><option value="lastmonth">Last month</option><option value="thisyear">This year</option><option value="last365">Last 12 months</option><option value="lastyear">Last year</option><option value="yearbefore">Year before last</option><option value="custom">Custom</option>
+    </select></label><script>(() => { const Y = new Date().getFullYear(); document.querySelectorAll('#dr-preset option[value="lastyear"]').forEach((o) => { o.textContent = String(Y - 1); }); document.querySelectorAll('#dr-preset option[value="yearbefore"]').forEach((o) => { o.textContent = String(Y - 2); }); })();</script>
+
     <label class="fld">From<input class="din" type="date" id="dr-from" min="2020-01-01" max="2035-12-31"></label>
     <label class="fld">To<input class="din" type="date" id="dr-to" min="2020-01-01" max="2035-12-31"></label>
     <span class="vs">vs</span>
@@ -592,6 +593,9 @@ window.DR = {
       case 'thismonth': { const f = new Date(today.getFullYear(), today.getMonth(), 1); return f > y ? [DR.iso(f), DR.iso(today)] : [DR.iso(f), DR.iso(y)]; }
       case 'lastmonth': { const f = new Date(today.getFullYear(), today.getMonth() - 1, 1); const l = new Date(today.getFullYear(), today.getMonth(), 0); return [DR.iso(f), DR.iso(l)]; }
       case 'thisyear': { const f = new Date(today.getFullYear(), 0, 1); return f > y ? [DR.iso(f), DR.iso(today)] : [DR.iso(f), DR.iso(y)]; }
+      case 'last365': return back(365);
+      case 'lastyear': return [DR.iso(new Date(today.getFullYear() - 1, 0, 1)), DR.iso(new Date(today.getFullYear() - 1, 11, 31))];
+      case 'yearbefore': return [DR.iso(new Date(today.getFullYear() - 2, 0, 1)), DR.iso(new Date(today.getFullYear() - 2, 11, 31))];
       default: return back(30);
     }
   },

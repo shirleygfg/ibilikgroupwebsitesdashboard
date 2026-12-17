@@ -1,6 +1,6 @@
 # iBilik Group · AI Visibility & Website Command Center
 
-Live dashboard: https://shirleygfg.github.io/ibilik-dashboard/
+Live dashboard: https://shirleygfg.github.io/ibilikgroupwebsitesdashboard/
 
 - **GA4 and Search Console** data come from Windsor.ai. The GitHub Action `refresh` (`.github/workflows/refresh.yml`) runs `fetch_data.py` every 6 hours and commits the results to `data/`.
 - Date presets: yesterday, last 7 / 28 / 30 / 90 days, this month, last month (Malaysia time), each compared with the previous period or the same period last year. Custom date ranges are only in the Claude dashboard.

@@ -1,0 +1,1143 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI Visibility &amp; Website Command Center · iBilik Group</title>
+<meta name="robots" content="noindex,nofollow">
+<script src="https://cdn.jsdelivr.net/npm/d3@7/dist/d3.min.js"></script>
+<style>
+:root{--font-anthropic-sans:system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans",sans-serif;--font-anthropic-serif:Georgia,"Times New Roman",serif;
+--color-bg:#f7f7f5;--color-panel:#fff;--color-fg:#1f1e1c;--color-fg-muted:#6b6a66;--color-border-line:#e3e2dd;--color-ok:#2e7d32;--color-bad:#c62828;--color-warn:#b26a00;
+--cds-gap-xs:4px;--cds-gap-sm:8px;--cds-gap-md:12px;--cds-gap-lg:16px;--cds-gap-xl:24px;--cds-pad-md:12px;--cds-pad-lg:16px;--cds-radius:10px;
+--cds-font-size-caption:12px;--cds-font-size-body:14px;--cds-font-size-heading:17px;--cds-font-size-title:26px;--cds-font-weight-medium:600;
+--cds-chart-muted:#c9c7c0;--cds-chart-axis:#8a8984;--cds-chart-status-critical:#c62828;--cds-text-secondary:#6b6a66;--cds-surface-popover:#fff;--cds-shadow-popover:0 6px 24px rgba(0,0,0,.12);--cds-border:#e3e2dd}
+@media(prefers-color-scheme:dark){:root{--color-bg:#1b1b19;--color-panel:#242422;--color-fg:#ecebe6;--color-fg-muted:#a3a19b;--color-border-line:#3a3936;--cds-surface-popover:#2b2b29;--cds-border:#3a3936;--cds-chart-muted:#55534e}}
+html,body{margin:0;background:var(--color-bg);color:var(--color-fg)}body{padding:20px clamp(12px,3vw,32px) 48px;max-width:1400px;margin:0 auto}
+.dash-skeleton{color:transparent!important;background:linear-gradient(90deg,var(--color-border-line),transparent,var(--color-border-line));background-size:200% 100%;animation:sk 1.2s infinite;border-radius:4px}
+@keyframes sk{to{background-position:-200% 0}}
+#ghbar{font:12px/1.5 var(--font-anthropic-sans);color:var(--color-fg-muted);margin:0 0 12px}
+</style>
+<script>
+/* GitHub Pages runtime: a small stand-in for the dashboard runtime. Data comes from files that the
+   GitHub Action (fetch_data.py) refreshes every 6 hours; nothing here calls Windsor.ai or holds a key. */
+(function () {
+  const get = (u) => { const x = new XMLHttpRequest(); x.open('GET', u + '?v=' + Date.now(), false); x.send(); return x.status === 200 ? JSON.parse(x.responseText) : null; };
+  const M = window.GHM = get('data/manifest.json') || {presets: {}, cmp: {}, updated: 'never (add the WINDSOR_API_KEY secret and run the workflow)'};
+  const FILES = {ai_visibility: 'ai_visibility.json', site_audit: 'site_audit.json', domain_matrix: 'domain_matrix.json', matrix_sites: 'matrix_sites.json'};
+  const loaders = {}, calcs = {}, draws = {}, ons = [], cache = {}, calcCache = new Map();
+  let P = {brand: 'ibilik', range: 'last30', cmp: 'prev'};
+  try { Object.assign(P, JSON.parse(localStorage.getItem('ghdash_params') || '{}')); } catch (e) {}
+  let gen = 0, queued = false;
+  const bump = () => { gen++; calcCache.clear(); if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; run(); }); } };
+  function rangeFor(id) {
+    const twin = id.endsWith('_cmp'), base = twin ? id.slice(0, -4) : id;
+    const a = twin ? P.cmp_from : P.date_from, b = twin ? P.cmp_to : P.date_to;
+    return {base, path: `data/r/${a}_${b}/` + (base === 'gsc' ? `gsc_${P.gsc_min}.json` : `${base}.json`)};
+  }
+  function load(key, url, after) {
+    if (cache[key]) return cache[key];
+    cache[key] = {status: 'loading', data: null};
+    fetch(url + '?v=' + encodeURIComponent(M.updated)).then((r) => { if (!r.ok) throw new Error(r.status === 404 ? 'No data for these dates yet. The data refreshes every 6 hours.' : 'HTTP ' + r.status); return r.json(); })
+      .then(after).then((d) => { cache[key] = {status: 'ok', data: d}; bump(); })
+      .catch((e) => { cache[key] = {status: 'error', data: null, error: String(e.message || e)}; bump(); });
+    return cache[key];
+  }
+  window.dash = {
+    colors: ['#2b74bb', '#e07b39', '#3a9a5b', '#8e6bbf', '#c94f4f', '#2a9d8f'],
+    loader: (id, d) => { loaders[id] = d; }, calc: (id, d) => { calcs[id] = d; }, draw: (n, f) => { draws[n] = f; }, onData: (f) => { ons.push(f); },
+    params: () => ({...P}),
+    setParams: (o) => { P = {...P, ...o}; try { localStorage.setItem('ghdash_params', JSON.stringify(P)); } catch (e) {} bump(); },
+    resetParams: () => {}, refresh: () => {}, setLink: (h) => { try { history.replaceState(null, '', '#' + h); } catch (e) {} },
+    data(id) {
+      if (calcs[id]) {
+        const k = id + '|' + gen; if (calcCache.has(k)) return calcCache.get(k);
+        const ins = calcs[id].inputs.map((i) => dash.data(i));
+        let out;
+        if (ins.some((x) => x.status === 'error')) out = {status: 'error', data: null, error: (ins.find((x) => x.status === 'error') || {}).error};
+        else if (ins.some((x) => x.status !== 'ok')) out = {status: 'loading', data: null};
+        else { try { out = {status: 'ok', data: calcs[id].fn(...ins.map((x) => x.data))}; } catch (e) { console.error('calc ' + id, e); out = {status: 'error', data: null, error: String(e)}; } }
+        calcCache.set(k, out); return out;
+      }
+      if (FILES[id]) return load('f:' + id, FILES[id], (rows) => rows);
+      if (loaders[id.replace(/_cmp$/, '')] || loaders[id]) {
+        const {path} = rangeFor(id); const L = loaders[id] || loaders[id.replace(/_cmp$/, '')];
+        return load('l:' + id + ':' + path, path, async (rows) => (await L.fn({answer: {status: 'done', data: rows}, call: async () => { throw new Error('offline'); }, args: {}})).rows);
+      }
+      return {status: 'error', data: null, error: 'unknown source ' + id};
+    }
+  };
+  const vis = (el) => { for (let e = el; e; e = e.parentElement) if (e.hidden) return false; return true; };
+  function run() {
+    ons.forEach((f) => { try { f(); } catch (e) { console.error(e); } });
+    document.querySelectorAll('[data-draw]').forEach((el) => { const f = draws[el.dataset.draw]; if (!f || !vis(el)) return; try { f(el); } catch (e) { console.error('draw ' + el.dataset.draw, e); } });
+  }
+  window.GHRUN = bump;
+  window.addEventListener('load', () => {
+    const bar = document.createElement('p'); bar.id = 'ghbar';
+    bar.textContent = 'Data last refreshed ' + M.updated + ' · refreshes every 6 hours from Windsor.ai (GA4, Search Console). AI answer tests and site audit: weekly.';
+    document.body.prepend(bar); bump();
+  });
+})();
+</script>
+<script>
+/* after the page defines its date helpers: use the date ranges the last data refresh produced */
+window.GHPATCH = function () {
+  const M = window.GHM;
+  if (!window.DR) return;
+  DR.preset = (k) => (M.presets[k] || M.presets.last30 || [DR.iso(new Date()), DR.iso(new Date())]).slice();
+  DR.cmp = (from, to, mode) => { for (const k in M.presets) { const r = M.presets[k]; if (r[0] === from && r[1] === to) return ((M.cmp[k] || {})[mode] || null); } return null; };
+  if (M.gsc_start) DR.gscStart = () => M.gsc_start;
+  const p = dash.params(); if (!M.presets[p.range]) dash.setParams({range: 'last30'});
+  if (p.cmp === 'custom') dash.setParams({cmp: 'prev'});
+  document.querySelectorAll('#dr-preset option, #cmp-mode option').forEach((o) => { if (o.value === 'custom' || (o.closest('#dr-preset') && !M.presets[o.value])) o.remove(); });
+};
+</script>
+</head><body>
+<style>
+.cc{font-family:var(--font-anthropic-sans);color:var(--color-fg);display:flex;flex-direction:column;gap:var(--cds-gap-xl)}
+.cc h1{font-family:var(--font-anthropic-serif);font-weight:400;font-size:var(--cds-font-size-title);margin:0}
+.cc h2{font-size:var(--cds-font-size-heading);font-weight:var(--cds-font-weight-medium);margin:0 0 var(--cds-gap-xs)}
+.cc .bh{font-family:var(--font-anthropic-serif);font-weight:400;font-size:var(--cds-font-size-title);margin:0}
+.cc .sub{color:var(--color-fg-muted);font-size:var(--cds-font-size-body);margin:var(--cds-gap-xs) 0 0;max-width:70ch}
+.cc .take{font-size:var(--cds-font-size-body);margin:var(--cds-gap-sm) 0 0;max-width:80ch}
+.cc .cap{color:var(--color-fg-muted);font-size:var(--cds-font-size-caption);margin:0 0 var(--cds-gap-sm)}
+.cc .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:var(--cds-gap-md)}
+.cc .card{background:var(--color-panel);border:1px solid var(--color-border-line);border-radius:var(--cds-radius);padding:var(--cds-pad-lg);min-width:0}
+.cc .tile .lab{color:var(--color-fg-muted);font-size:var(--cds-font-size-caption)}
+.cc .tile .num{font-family:var(--font-anthropic-serif);font-weight:400;font-size:var(--cds-font-size-title);font-variant-numeric:tabular-nums;margin:var(--cds-gap-xs) 0}
+.cc .tile .foot{color:var(--color-fg-muted);font-size:var(--cds-font-size-caption)}
+.cc .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));gap:var(--cds-gap-md)}
+.cc .tw{overflow-x:auto}
+.cc table{border-collapse:collapse;width:100%;font-size:var(--cds-font-size-caption);font-variant-numeric:tabular-nums}
+.cc th{text-align:left;color:var(--color-fg-muted);font-weight:var(--cds-font-weight-medium);padding:6px 8px;border-bottom:1px solid var(--color-border-line);white-space:nowrap}
+.cc td{padding:6px 8px;border-bottom:1px solid var(--color-border-line);vertical-align:top}
+.cc td.n,.cc th.n{text-align:right}
+.cc tr.click{cursor:pointer}
+.cc tr.click:hover td{background:var(--color-bg)}
+.cc .sc{display:inline-block;min-width:38px;text-align:center;border-radius:4px;padding:1px 6px;font-weight:var(--cds-font-weight-medium)}
+.cc .g{color:var(--color-ok)}.cc .w{color:var(--color-warn)}.cc .b{color:var(--color-bad)}
+.cc .chart{position:relative;min-height:220px}
+.cc .tip{position:absolute;pointer-events:none;background:var(--cds-surface-popover);border:1px solid var(--cds-border);box-shadow:var(--cds-shadow-popover);border-radius:var(--cds-radius);padding:6px 8px;font-size:var(--cds-font-size-caption);white-space:nowrap}
+.cc .axis text{fill:var(--cds-text-secondary);font-size:11px}
+.cc .axis path,.cc .axis line{stroke:var(--cds-chart-axis)}
+.cc .row{display:flex;gap:var(--cds-gap-sm);align-items:center;flex-wrap:wrap;margin-bottom:var(--cds-gap-sm)}
+.cc .warnbox{border-left:3px solid var(--color-warn);padding-left:var(--cds-pad-md)}
+.cc details summary{cursor:pointer;font-weight:var(--cds-font-weight-medium)}
+.cc details li{margin:4px 0}
+.cc .scroll{max-height:520px;overflow:auto}
+.cc .tabs{display:flex;gap:2px;flex-wrap:wrap;border-bottom:1px solid var(--color-border-line)}
+.cc .tabs button{font:inherit;font-size:var(--cds-font-size-body);background:none;border:0;border-bottom:2px solid transparent;margin-bottom:-1px;padding:8px 12px;color:var(--color-fg-muted);cursor:pointer}
+.cc .tabs button[aria-selected="true"]{color:var(--color-fg);border-bottom-color:var(--color-fg);font-weight:var(--cds-font-weight-medium)}
+.cc .panel{display:flex;flex-direction:column;gap:var(--cds-gap-xl)}
+.cc td{max-width:420px}
+.cc .datebar{display:flex;flex-direction:column;gap:var(--cds-gap-sm)}
+.cc .datebar .row{align-items:flex-end;margin:0;gap:var(--cds-gap-md)}
+.cc .fld{display:flex;flex-direction:column;gap:2px;font-size:var(--cds-font-size-caption);color:var(--color-fg-muted)}
+.cc .fld[hidden],.cc .cmpon[hidden]{display:none}
+.cc .din{font:inherit;font-size:var(--cds-font-size-body);color:var(--color-fg);background-color:var(--color-bg);border:1px solid var(--color-border-line);border-radius:var(--cds-radius);padding:5px 8px;min-height:34px}
+.cc .vs{font-size:var(--cds-font-size-caption);color:var(--color-fg-muted);align-self:center;padding-bottom:8px}
+.cc .dl{font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:var(--cds-font-weight-medium)}
+.cc .dl.up::before{content:"\25B2\00a0";font-size:.8em}.cc .dl.down::before{content:"\25BC\00a0";font-size:.8em}
+.cc .dl.good{color:var(--color-ok)}.cc .dl.bad{color:var(--color-bad)}.cc .dl.flat{color:var(--color-fg-muted)}
+.cc .tile .chg{font-size:var(--cds-font-size-caption);margin:0 0 var(--cds-gap-xs)}
+.cc.nocmp .cmpcol{display:none}
+@media (max-width:640px){
+  .cc{gap:var(--cds-gap-lg)}
+  .cc .tabs{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+  .cc .tabs::-webkit-scrollbar{display:none}
+  .cc .tabs button{white-space:nowrap;padding:10px 12px}
+  .cc .card{padding:var(--cds-pad-md)}
+  .cc .tile .num{font-size:var(--cds-font-size-heading)}
+  .cc .scroll{max-height:70vh}
+  .cc .tw{overflow-x:visible}
+  .cc table thead{display:none}
+  .cc table, .cc table tbody, .cc table tr{display:block;width:100%}
+  .cc table tr{padding:8px 0;border-bottom:1px solid var(--color-border-line)}
+  .cc table td{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;border:0;padding:3px 0;max-width:none;text-align:right}
+  .cc table td.n{text-align:right}
+  .cc table td::before{content:attr(data-label);color:var(--color-fg-muted);text-align:left;flex:0 0 42%;font-weight:var(--cds-font-weight-medium)}
+  .cc table td:not([data-label])::before, .cc table td[data-label=""]::before{display:none}
+  .cc table td:first-child{font-weight:var(--cds-font-weight-medium)}
+  .cc tr.click:hover td{background:none}
+}
+@media print{.cc .tabs{display:none}.cc .panel[data-panel="brand"]{break-before:page}}
+</style>
+
+<div class="cc">
+<header id="top">
+  <h1>AI Visibility &amp; Website Command Center</h1>
+  <p class="sub">Phase 1 brands: iBilik, Hotels (Kingston, Swing &amp; Pillows), Hemei, LaBéBé, Wonderspace / G Glasshouse. Website traffic refreshes from Google Analytics when opened; search queries from Search Console; site audit and AI answers from the daily check.</p>
+</header>
+
+<section class="card datebar" id="datebar" aria-label="Date range and comparison">
+  <div class="row">
+    <label class="fld">Date range<select class="dash-select" id="dr-preset">
+      <option value="yesterday">Yesterday</option><option value="last7">Last 7 days</option><option value="last14">Last 14 days</option><option value="last28">Last 28 days</option><option value="last30">Last 30 days</option><option value="last90">Last 90 days</option><option value="thismonth">This month</option><option value="lastmonth">Last month</option><option value="thisyear">This year</option><option value="custom">Custom</option>
+    </select></label>
+    <label class="fld">From<input class="din" type="date" id="dr-from" min="2020-01-01" max="2035-12-31"></label>
+    <label class="fld">To<input class="din" type="date" id="dr-to" min="2020-01-01" max="2035-12-31"></label>
+    <span class="vs">vs</span>
+    <label class="fld">Compare with<select class="dash-select" id="cmp-mode">
+      <option value="prev">Previous period</option><option value="yoy">Same period last year</option><option value="custom">Custom</option><option value="off">No comparison</option>
+    </select></label>
+    <label class="fld cmpcustom">From<input class="din" type="date" id="cmp-from" min="2020-01-01" max="2035-12-31"></label>
+    <label class="fld cmpcustom">To<input class="din" type="date" id="cmp-to" min="2020-01-01" max="2035-12-31"></label>
+  </div>
+  <p class="cap" style="margin:0">Showing <b data-draw="rng">—</b><span class="cmpon"> compared with <b data-draw="rng_cmp">—</b> (<span data-draw="cmpname">—</span>). ▲ green = better, ▼ red = worse.<span class="gscold"> Search Console keeps only 16 months of data, so search clicks are not compared for these dates.</span></span> Google Analytics and Search Console numbers follow these dates. AI tests and the site audit run weekly: their tiles show the latest run up to the end date, and the change in points against the latest earlier run up to the comparison end date. The domain matrix is as of its last update.</p>
+</section>
+
+<nav class="tabs" role="tablist" aria-label="Brand">
+  <button type="button" role="tab" id="tab-summary" data-tab="summary" aria-selected="true">Summary</button>
+  <button type="button" role="tab" id="tab-ibilik" data-tab="ibilik" aria-selected="false">iBilik</button>
+  <button type="button" role="tab" id="tab-hotels" data-tab="hotels" aria-selected="false">Hotels</button>
+  <button type="button" role="tab" id="tab-hemei" data-tab="hemei" aria-selected="false">Hemei</button>
+  <button type="button" role="tab" id="tab-labebe" data-tab="labebe" aria-selected="false">LaBéBé</button>
+  <button type="button" role="tab" id="tab-wonderspace" data-tab="wonderspace" aria-selected="false">Wonderspace</button>
+  <button type="button" role="tab" id="tab-lilla" data-tab="lilla" aria-selected="false">Lilla</button>
+  <button type="button" role="tab" id="tab-spacereno" data-tab="spacereno" aria-selected="false">SpaceReno &amp; Splitmeter</button>
+  <button type="button" role="tab" id="tab-ibt" data-tab="ibt" aria-selected="false">IBT</button>
+  <button type="button" role="tab" id="tab-medianet" data-tab="medianet" aria-selected="false">iBilik Media Network</button>
+  <button type="button" role="tab" id="tab-gfg" data-tab="gfg" aria-selected="false">GFG Tower</button>
+</nav>
+
+<!-- ============ SUMMARY ============ -->
+<div class="panel" data-panel="summary" id="summary" role="tabpanel">
+  <p class="take" id="takeaway">AI engines named our brands in <b class="dash-skeleton" data-draw="t_rate" data-source="ai_overall" data-field="rate" data-row="0">—</b> of <b class="dash-skeleton" data-draw="t_tests" data-source="ai_overall" data-field="tests" data-row="0">—</b> tested answers, and the audited sites average <b class="dash-skeleton" data-draw="t_ready" data-source="audit_avg">—</b> on AI readiness. <span data-draw="t_weak">—</span></p>
+
+  <section class="tiles" id="kpis">
+    <div class="card tile" id="kpi-ai" data-embeddable><div class="lab">AI mention rate · all brands</div><div class="num dash-skeleton" data-draw="k_ai" data-source="ai_runs">—</div><div class="chg cmpon" data-draw="k_ai_d">—</div><div class="foot"><span data-draw="k_ai_when">—</span> · ChatGPT, Perplexity, AI Overviews, Gemini, Claude, Grok, AI Mode · "—" = not tested yet</div></div>
+    <div class="card tile" id="kpi-ready" data-embeddable><div class="lab">Avg AI readiness · audited sites</div><div class="num dash-skeleton" data-draw="k_ready" data-source="audit_runs">—</div><div class="chg cmpon" data-draw="k_ready_d">—</div><div class="foot"><span data-draw="k_ready_when">—</span> · SEO, AEO, GEO, AX, AI Commerce checks</div></div>
+    <div class="card tile" id="kpi-sess" data-embeddable><div class="lab">Real sessions · <span data-draw="rng_s">—</span></div><div class="num dash-skeleton" data-draw="k_sess" data-source="ga4_totals" data-field="sessions" data-row="0">—</div><div class="chg cmpon"><span class="dl" data-draw="k_sess_d" data-source="kpi_delta" data-field="sessions_chg" data-row="0">—</span> vs <span data-draw="k_sess_p" data-source="kpi_delta" data-field="sessions_prev" data-row="0">—</span></div><div class="foot"><span data-draw="k_props">—</span> GA4 properties</div></div>
+    <div class="card tile" id="kpi-kev" data-embeddable><div class="lab">Key events · <span data-draw="rng_s">—</span></div><div class="num dash-skeleton" data-draw="k_kev" data-source="ga4_totals" data-field="key_events" data-row="0">—</div><div class="chg cmpon"><span class="dl" data-draw="k_kev_d" data-source="kpi_delta" data-field="key_events_chg" data-row="0">—</span> vs <span data-draw="k_kev_p" data-source="kpi_delta" data-field="key_events_prev" data-row="0">—</span></div><div class="foot">All GA4 key events, bot-inflated LPs left out</div></div>
+    <div class="card tile" id="kpi-bot" data-embeddable><div class="lab">Bot sessions excluded · ibilik.com</div><div class="num dash-skeleton" data-draw="k_bot" data-source="ga4_totals" data-field="bot_sessions" data-row="0">—</div><div class="chg cmpon"><span class="dl" data-draw="k_bot_d" data-source="kpi_delta" data-field="bot_chg" data-row="0">—</span> vs <span data-draw="k_bot_p" data-source="kpi_delta" data-field="bot_prev" data-row="0">—</span></div><div class="foot">AI Assistant + Unassigned channels (SparkTraffic)</div></div>
+  </section>
+
+  <section id="overview">
+    <h2>Brands at a glance</h2>
+    <p class="cap">Click a brand to open its tab. AI tests, site audit and the domain matrix cover the five Phase 1 brands; the other brands show traffic only. AI rate = share of tested answers naming the brand. Sessions, key events and WhatsApp clicks (outbound clicks to WhatsApp links or the site's own WhatsApp event) are from GA4, and search clicks from Search Console (queries with at least 50 impressions per 30 days of the range), for the dates picked above. Δ columns show the change against the comparison period.</p>
+    <div class="card" id="overview-table" data-embeddable>
+      <div class="tw"><table data-source="brand_ai" data-row-key="bkey">
+        <thead><tr><th data-field="brand">Brand</th><th class="n" data-field="ai_rate">AI rate</th><th class="n" data-field="ai_broad">Broad</th><th class="n" data-field="ai_niche">Niche</th><th class="n" data-field="readiness">AI readiness</th><th class="n" data-field="sessions" data-source="brand_traffic">Sessions</th><th class="n cmpcol" data-field="sessions_chg" data-source="brand_delta">Sessions Δ</th><th class="n" data-field="key_events" data-source="brand_traffic">Key events</th><th class="n cmpcol" data-field="key_events_chg" data-source="brand_delta">Key events Δ</th><th class="n" data-field="wa_clicks" data-source="brand_wa">WhatsApp clicks</th><th class="n cmpcol" data-field="wa_chg" data-source="brand_delta">WhatsApp Δ</th><th class="n" data-field="gsc_clicks" data-source="brand_search">Search clicks</th><th class="n cmpcol" data-field="gsc_chg" data-source="gsc_delta">Search clicks Δ</th><th class="n" data-field="p1">P1 domains</th><th class="n" data-field="domains">All domains</th></tr></thead>
+        <tbody data-draw="overview"></tbody>
+      </table></div>
+    </div>
+  </section>
+
+  <section id="all-sites">
+    <h2>Every website ranked · <span data-draw="rng_s">—</span></h2>
+    <p class="cap">Each website on its own, ranked by WhatsApp clicks (the main CTA). Share of brand leads = the site's WhatsApp clicks as a share of its brand's total. Verdict and fix are worked out per site against its own brand.</p>
+    <div class="card" id="all-sites-table" data-embeddable>
+      <div class="tw scroll"><table data-source="site_scorecard" data-row-key="id">
+        <thead><tr><th data-field="brand">Brand</th><th data-field="site">Website</th><th class="n" data-field="sessions">Sessions</th><th class="n cmpcol" data-field="sessions_chg" data-source="site_delta">Sessions Δ</th><th class="n" data-field="wa_clicks">WhatsApp clicks</th><th class="n cmpcol" data-field="wa_chg" data-source="site_delta">WhatsApp Δ</th><th class="n" data-field="wa_rate">WhatsApp / session</th><th class="n" data-field="lead_share">Share of brand leads</th><th class="n" data-field="readiness">AI readiness</th><th data-field="verdict">Verdict</th></tr></thead>
+        <tbody data-draw="allsites"></tbody>
+      </table></div>
+    </div>
+  </section>
+
+  <section id="ai">
+    <h2>Will AI recommend us? Broad → niche</h2>
+    <p class="cap">Broad = category question ("best confinement centre in KL"); Niche = area, price or need ("confinement centre Kuchai Lama price").</p>
+    <div class="grid2">
+      <div class="card" id="ai-matrix" data-embeddable>
+        <div class="tw"><table data-source="ai_matrix" data-row-key="brand">
+          <thead><tr><th data-field="brand">Brand</th><th class="n" data-field="broad">Broad</th><th class="n" data-field="niche">Niche</th><th class="n" data-field="chatgpt">ChatGPT</th><th class="n" data-field="perplexity">Perplexity</th><th class="n" data-field="aio">AI Overviews</th><th class="n" data-field="gemini">Gemini</th><th class="n" data-field="claude">Claude</th><th class="n" data-field="grok">Grok</th><th class="n" data-field="google">AI Mode</th><th data-field="fix">What to do</th></tr></thead>
+          <tbody data-draw="aimatrix"></tbody>
+        </table></div>
+      </div>
+      <div class="card" id="ai-engines" data-embeddable>
+        <p class="cap">Share of answers that name any of our brands, by engine</p>
+        <div class="chart" data-draw="enginebars" data-source="ai_engine" style="min-height:160px"></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="audit-sum">
+    <h2>Site audit: what fails most often, and the fix</h2>
+    <p class="cap">Live crawl of each homepage plus robots.txt, llms.txt and sitemap. AX = can an AI agent understand the offer and act. AI Commerce = machine-readable prices and online booking an agent could complete.</p>
+    <div class="card" id="audit-gaps" data-embeddable>
+      <div class="tw"><table data-source="audit_checks" data-row-key="check">
+        <thead><tr><th data-field="check">Check</th><th data-field="pillar">Pillar</th><th class="n" data-field="passing">Sites passing</th><th data-field="fix">How to fix</th><th data-field="failing_sites">Sites to fix</th></tr></thead>
+        <tbody data-draw="checktable"></tbody>
+      </table></div>
+    </div>
+  </section>
+
+  <section id="other-sites">
+    <h2>Sites not assigned to a brand · <span data-draw="rng_s">—</span></h2>
+    <p class="cap">GA4 properties that match no brand yet. Tell Claude which brand they belong to.</p>
+    <div class="card" id="other-table" data-embeddable>
+      <div class="tw"><table data-source="traffic_rows" data-row-key="property">
+        <thead><tr><th data-field="property">Property</th><th data-field="host">Main host</th><th class="n" data-field="sessions">Sessions</th><th class="n" data-field="engaged_rate">Engaged</th><th class="n" data-field="key_events">Key events</th><th class="n" data-field="wa_clicks">WhatsApp clicks</th><th class="n" data-field="returning_share">Returning</th><th data-field="top_channel">Top channel</th></tr></thead>
+        <tbody data-draw="othertable"></tbody>
+      </table></div>
+    </div>
+  </section>
+
+  <details id="method">
+    <summary>Method and caveats</summary>
+    <ul>
+      <li>AI answers were collected on 11 Dec 2026 in your Chrome: ChatGPT in temporary chat (no memory), Google AI Mode and Google AI Overviews (Malaysia, English), Claude in incognito (no memory), Gemini and Perplexity signed in as you, so both may be personalised. Grok shows "—" until a signed-in Grok account is available in Chrome (it no longer answers logged-out visitors). Answers vary run to run; read rates as directional until the daily tracker has a few weeks of history.</li>
+      <li>A brand counts as mentioned only when the answer names it. A generic "glasshouse" or a competitor's venue is not counted.</li>
+      <li>Not reachable on 11 Dec: elderlyhome.my (did not load) and penang-hotels-booking.netlify.app (404). ibilik.my and wonderspace.asia redirect to ibilik.com and wonderspaces.com.my.</li>
+      <li>wonderspaces.com.my: Cloudflare's managed robots.txt blocks AI training crawlers (GPTBot, ClaudeBot, Google-Extended, CCBot, GoogleOther and others). AI search and assistant crawlers (OAI-SearchBot, ChatGPT-User, PerplexityBot) are still allowed.</li>
+      <li>GA4 sites are grouped by property name: iBilik = ibilik.com, iBilik.my, RoomSos; Hotels = Kingston Official, Swing and Pillows, swingandpillows.com; Hemei = Hemei properties, klangvalleyhospitalsitterservice.com, elderlyhome.my; LaBéBé = LaBéBé properties and Mommy Pavilion (Nesthub); Wonderspace = Wonderspace Events, Artelier, Wonderfest and its 3 LPs; Lilla = teambuildingactivities.com.my, hrdfteambuildings.com.my, cutisyoksyok.com; SpaceReno &amp; Splitmeter = SpaceReno, Splitmeter (GA4 437018062) and its LP; epoxyflake.my also reports into the Splitmeter property but is not a group brand, so its traffic and clicks are left out; IBT, iBilik Media Network and GFG Tower stand alone. The 74 matrix sites each have their own GA4 property named "Brand - domain" (e.g. "Hotels - hotelmurahkl.my") and are grouped by that brand; they appear in the brand tabs from launch (12 Dec 2026) with 0 sessions until visits arrive. Their key events are booking_click (hotel sites), whatsapp_click (Wonderspace, Hemei, LaBéBé, colivingkl.my) and cta_click (iBilik room sites). Hemei JB and Sri Damansara LPs are bot-inflated and left out of totals. ibilik.com excludes the AI Assistant and Unassigned channels (SparkTraffic).</li>
+      <li>GA4 key events count every event marked as a key event in each property; definitions differ by property (SpaceReno counts page_view).</li>
+    </ul>
+  </details>
+</div>
+
+<!-- ============ BRAND TAB (one per brand, filtered) ============ -->
+<div class="panel" data-panel="brand" id="brand" role="tabpanel" hidden>
+  <header>
+    <p class="bh" data-draw="bname">—</p>
+    <p class="cap warnbox" id="b-note" hidden>Traffic only for this brand: AI answer tests, the site audit, Search Console and the domain matrix cover the five Phase 1 brands so far.</p>
+    <p class="take" id="b-takeaway">AI engines named this brand in <b data-draw="bt_rate">—</b> of <b data-draw="bt_n">—</b> tested answers (broad questions <b data-draw="bt_broad">—</b>, niche <b data-draw="bt_niche">—</b>). Its audited sites average <b data-draw="bt_ready">—</b> AI readiness.</p>
+  </header>
+
+  <section class="tiles" id="b-kpis">
+    <div class="card tile" id="bkpi-ai"><div class="lab">AI mention rate</div><div class="num dash-skeleton" data-draw="bk_ai">—</div><div class="chg cmpon" data-draw="bk_ai_d">—</div><div class="foot">All engines tested so far</div></div>
+    <div class="card tile" id="bkpi-ready"><div class="lab">Avg AI readiness</div><div class="num dash-skeleton" data-draw="bk_ready">—</div><div class="chg cmpon" data-draw="bk_ready_d">—</div><div class="foot">Live audited sites</div></div>
+    <div class="card tile" id="bkpi-sess"><div class="lab">Real sessions · <span data-draw="rng_s">—</span></div><div class="num dash-skeleton" data-draw="bk_sess">—</div><div class="chg cmpon" data-draw="bk_sess_d">—</div><div class="foot"><span data-draw="bk_props">—</span> GA4 properties</div></div>
+    <div class="card tile" id="bkpi-kev"><div class="lab">Key events · <span data-draw="rng_s">—</span></div><div class="num dash-skeleton" data-draw="bk_kev">—</div><div class="chg cmpon" data-draw="bk_kev_d">—</div><div class="foot">WhatsApp, call, form and other key events</div></div>
+    <div class="card tile" id="bkpi-wa"><div class="lab">WhatsApp clicks · <span data-draw="rng_s">—</span></div><div class="num dash-skeleton" data-draw="bk_wa">—</div><div class="chg cmpon" data-draw="bk_wa_d">—</div><div class="foot">WhatsApp link clicks or the site's WhatsApp event</div></div>
+    <div class="card tile" id="bkpi-dom"><div class="lab">Proposed domains · P1</div><div class="num dash-skeleton" data-draw="bk_p1">—</div><div class="foot">of <span data-draw="bk_dom">—</span> in the matrix</div></div>
+  </section>
+
+  <section id="b-sites">
+    <h2>Which website performs</h2>
+    <p class="cap">Every website of this brand side by side for the dates picked above, ranked by WhatsApp clicks. Share of brand leads = the site's share of the brand's WhatsApp clicks. Bot-hit sites are flagged and left out of the ranking.</p>
+    <div class="card" id="b-sitebars-card" data-embeddable>
+      <p class="cap">WhatsApp clicks by website</p>
+      <div class="chart" data-draw="b_sitebars" data-source="site_scorecard" style="min-height:120px"></div>
+    </div>
+    <div class="card" id="b-sites-card" style="margin-top:var(--cds-gap-md)" data-embeddable>
+      <div class="tw scroll"><table data-source="site_scorecard" data-row-key="id">
+        <thead><tr><th class="n" data-field="rank">#</th><th data-field="site">Website</th><th data-field="property">GA4 property</th><th class="n" data-field="sessions">Sessions</th><th class="n cmpcol" data-field="sessions_chg" data-source="site_delta">Sessions Δ</th><th class="n" data-field="engaged_rate">Engaged</th><th class="n" data-field="wa_clicks">WhatsApp clicks</th><th class="n cmpcol" data-field="wa_chg" data-source="site_delta">WhatsApp Δ</th><th class="n" data-field="wa_rate">WhatsApp / session</th><th class="n" data-field="lead_share">Share of brand leads</th><th class="n" data-field="key_events">Key events</th><th class="n" data-field="returning_share">Returning</th><th class="n" data-field="clicks" data-source="gsc_by_site">Search clicks</th><th class="n" data-field="readiness">AI readiness</th><th data-field="verdict">Verdict</th><th data-field="fix">Fix</th></tr></thead>
+        <tbody data-draw="b_sites"></tbody>
+      </table></div>
+    </div>
+  </section>
+
+  <section id="b-matrix">
+    <h2>Matrix sites · <span data-draw="bmx_n">—</span> live</h2>
+    <p class="cap">This brand's P1 matrix websites. Each has its own Netlify project and GA4 property, so its traffic and clicks also appear in the website table above. They run on netlify.app until the .my domain is linked in the project's Domain management.</p>
+    <div class="card" id="b-matrix-card" data-embeddable>
+      <div class="tw scroll"><table data-source="matrix_sites" data-row-key="domain">
+        <thead><tr><th data-field="domain">Domain</th><th data-field="netlify_url">Live now at</th><th data-field="ga4_property">GA4 property</th><th data-field="measurement_id">Measurement ID</th><th data-field="key_event">Key event</th><th data-field="cta">Main CTA</th><th data-field="status">Status</th></tr></thead>
+        <tbody data-draw="b_matrix"></tbody>
+      </table></div>
+    </div>
+  </section>
+
+  <section id="b-ai">
+    <h2>Will AI recommend this brand?</h2>
+    <p class="cap">Mention rate by engine. Broad = category question; Niche = area, price or need.</p>
+    <div class="card" id="b-engine-card">
+      <div class="tw"><table data-source="ai_brand_engine" data-row-key="bkey,engine">
+        <thead><tr><th data-field="engine">Engine</th><th class="n" data-field="broad">Broad</th><th class="n" data-field="niche">Niche</th><th class="n" data-field="overall">All</th><th class="n" data-field="answers">Answers</th></tr></thead>
+        <tbody data-draw="b_engine"></tbody>
+      </table></div>
+    </div>
+    <div class="card" id="b-answers-card" style="margin-top:var(--cds-gap-md)">
+      <p class="cap">Every tested answer: who the engine put first, and which sites it cited</p>
+      <div class="tw scroll"><table data-source="ai_rows" data-row-key="prompt,engine">
+        <thead><tr><th data-field="tier">Tier</th><th data-field="prompt">Prompt</th><th data-field="engine">Engine</th><th data-field="placement">Result</th><th data-field="answer_summary">What the AI said</th><th data-field="fix">Fix</th><th data-field="cited_domains">Cited</th></tr></thead>
+        <tbody data-draw="b_answers"></tbody>
+      </table></div>
+    </div>
+  </section>
+
+  <section id="b-audit">
+    <h2>Site audit: SEO · AEO · GEO · AX · AI Commerce</h2>
+    <p class="cap">Share of checks passed per pillar for this brand's sites.</p>
+    <div class="card" id="b-audit-card">
+      <div class="tw"><table data-source="audit_scores" data-row-key="site">
+        <thead><tr><th data-field="site">Site</th><th data-field="status">Status</th><th class="n" data-field="seo">SEO</th><th class="n" data-field="aeo">AEO</th><th class="n" data-field="geo">GEO</th><th class="n" data-field="ax">AX</th><th class="n" data-field="commerce">AI Commerce</th><th class="n" data-field="overall">Overall</th></tr></thead>
+        <tbody data-draw="b_audit"></tbody>
+      </table></div>
+    </div>
+    <div class="card" id="b-fixes-card" style="margin-top:var(--cds-gap-md)" data-embeddable>
+      <p class="cap">Every failed check on this brand's sites, with the fix. P0 = site down, fix first; P1 = blocks AI engines or customers from acting; P2 = improves ranking and answers.</p>
+      <div class="tw scroll"><table data-source="audit_fixes" data-row-key="site,check">
+        <thead><tr><th data-field="priority">Priority</th><th data-field="site">Site</th><th data-field="check">Weakness</th><th data-field="fix">Fix</th></tr></thead>
+        <tbody data-draw="b_fixes"></tbody>
+      </table></div>
+    </div>
+    <div class="card" id="b-msg-card" style="margin-top:var(--cds-gap-md)">
+      <p class="cap">Brand message each site gives a crawler (title + meta description)</p>
+      <div class="tw"><table data-source="audit_cur" data-row-key="site">
+        <thead><tr><th data-field="site">Site</th><th data-field="title">Title</th><th data-field="message">Message</th><th data-field="ai_bots_blocked">AI bots blocked</th></tr></thead>
+        <tbody data-draw="b_msg"></tbody>
+      </table></div>
+    </div>
+  </section>
+
+  <section id="b-traffic">
+    <h2>Website insights · <span data-draw="rng_s">—</span></h2>
+    <p class="cap">Traffic, engagement, key events, WhatsApp clicks and returning visitors per GA4 property. WhatsApp clicks = GA4 outbound clicks to wa.me, wa.link and api.whatsapp.com, or the site's own WhatsApp event (e.g. whatsapp_click, click_wa), whichever is larger. bit.ly clicks are shown apart because a bit.ly link may or may not open WhatsApp.</p>
+    <div class="card" id="b-traffic-card">
+      <div class="tw"><table data-source="traffic_rows" data-row-key="property">
+        <thead><tr><th data-field="property">Property</th><th data-field="host">Main host</th><th class="n" data-field="sessions">Sessions</th><th class="n cmpcol" data-field="sessions_chg" data-source="traffic_delta">Sessions Δ</th><th class="n" data-field="engaged_rate">Engaged</th><th class="n" data-field="views_per_session">Views / session</th><th class="n" data-field="key_events">Key events</th><th class="n cmpcol" data-field="key_events_chg" data-source="traffic_delta">Key events Δ</th><th class="n" data-field="wa_clicks">WhatsApp clicks</th><th class="n cmpcol" data-field="wa_chg" data-source="traffic_delta">WhatsApp Δ</th><th class="n" data-field="short_clicks">bit.ly clicks</th><th class="n" data-field="wa_rate">WhatsApp / session</th><th class="n" data-field="kev_rate">Key events / session</th><th class="n" data-field="returning_share">Returning</th><th data-field="top_channel">Top channel</th><th data-field="fix">Issue → fix</th></tr></thead>
+        <tbody data-draw="b_traffic"></tbody>
+      </table></div>
+    </div>
+    <div class="card" id="b-trend-card" style="margin-top:var(--cds-gap-md)" data-embeddable hidden>
+      <p class="cap">ibilik.com daily sessions: real visitors vs bot channels<span class="cmpon">; the dashed line is real visitors in the comparison period, lined up day by day</span></p>
+      <div class="chart" data-draw="trendchart" data-source="ga4_trend" style="min-height:260px"></div>
+    </div>
+  </section>
+
+  <section id="b-search">
+    <h2>Google search: broad → niche ladder</h2>
+    <p class="cap">Non-branded queries for the dates picked above, at least 50 impressions per 30 days of the range. Broad = 1–2 words, Mid = 3, Niche = 4+. Position is impression-weighted. Only sites in Search Console appear.</p>
+    <div class="grid2">
+      <div class="card" id="b-ladder-card">
+        <div class="tw"><table data-source="gsc_ladder" data-row-key="site,tier">
+          <thead><tr><th data-field="site">Site</th><th data-field="tier">Tier</th><th class="n" data-field="queries">Queries</th><th class="n" data-field="impressions">Impr.</th><th class="n" data-field="clicks">Clicks</th><th class="n" data-field="position">Avg pos.</th></tr></thead>
+          <tbody data-draw="b_ladder"></tbody>
+        </table></div>
+      </div>
+      <div class="card" id="b-opps-card">
+        <p class="cap">Quick wins: non-branded queries at position 4–20, most impressions first, with the action for each</p>
+        <div class="tw scroll" style="max-height:420px"><table data-source="gsc_opps" data-row-key="site,query">
+          <thead><tr><th data-field="site">Site</th><th data-field="query">Query</th><th class="n" data-field="impressions">Impr.</th><th class="n" data-field="clicks">Clicks</th><th class="n" data-field="position">Pos.</th><th data-field="action">Action</th></tr></thead>
+          <tbody data-draw="b_opps"></tbody>
+        </table></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="b-domains">
+    <h2>Proposed domain matrix</h2>
+    <p class="cap">Each domain targets one intent with its own content and links to this brand's money page. Availability is not checked: confirm with a .my registrar before buying.</p>
+    <div class="card" id="b-domain-card">
+      <div class="row">
+        <select class="dash-select" data-draw="dmprio" aria-label="Priority"></select>
+        <span class="cap" style="margin:0"><b data-draw="dmcount">—</b> domains shown</span>
+      </div>
+      <div class="tw scroll"><table data-source="domain_matrix" data-row-key="domain">
+        <thead><tr><th data-field="priority">Pri.</th><th data-field="domain">Domain</th><th data-field="tier">Tier</th><th data-field="keyword_cluster">Target query</th><th data-field="language">Lang</th><th data-field="page_type">Site type</th><th data-field="evidence">Why</th></tr></thead>
+        <tbody data-draw="dmtable"></tbody>
+      </table></div>
+    </div>
+  </section>
+</div>
+</div>
+
+<script>
+window.BRANDS = [
+  {key: 'ibilik', name: 'iBilik'},
+  {key: 'hotels', name: 'Hotels · Kingston, Swing & Pillows'},
+  {key: 'hemei', name: 'Hemei Senior Living'},
+  {key: 'labebe', name: 'LaBéBé Confinement (Nesthub)'},
+  {key: 'wonderspace', name: 'Wonderspace / G Glasshouse'},
+  {key: 'lilla', name: 'Lilla', p1: false},
+  {key: 'spacereno', name: 'SpaceReno & Splitmeter', p1: false},
+  {key: 'ibt', name: 'IBT (iBilik Trading)', p1: false},
+  {key: 'medianet', name: 'iBilik Media Network', p1: false},
+  {key: 'gfg', name: 'GFG Tower', p1: false}
+];
+window.bkey = (label) => {
+  const s = String(label || '').toLowerCase().trim();
+  if (/hemei|elderlyhome|klangvalleyhospital|hospital ?sitter/.test(s)) return 'hemei';
+  if (/labebe|lab[ée]b[ée]|mommypavilion|nesthub/.test(s)) return 'labebe';
+  if (/ibt|supplies|ibilik trading/.test(s)) return 'ibt';
+  if (/media ?network/.test(s)) return 'medianet';
+  if (/teambuilding|cutisyoksyok|lilla/.test(s)) return 'lilla';
+  if (/spacereno|splitmeter/.test(s)) return 'spacereno';
+  if (/gfgtower|gfg tower/.test(s)) return 'gfg';
+  if (/kingston|swing|pillow|hotel/.test(s)) return 'hotels';
+  if (/wonder|glasshouse|artelier|marriageproposal|weddingdecoration|birthdaydecoration/.test(s)) return 'wonderspace';
+  if (/roomsos|^(www\.)?ibilik(\.com|\.my)?$|^matrix ibilik|^ibilik - /.test(s)) return 'ibilik';
+  return 'other';
+};
+/* Websites that report into a group GA4 property but are not group brands: left out everywhere */
+window.EXCLUDE_HOST = /(^|\.)epoxyflake\.my$/i;
+window.curB = () => { const b = dash.params().brand; return BRANDS.some((x) => x.key === b) ? b : 'ibilik'; };
+/* Playbook: the fix for each audit check (fixed text, not data) */
+window.FIX = {
+  'Title tag': 'Write one unique <title> per page: service + area + brand, under 60 characters.',
+  'Meta description': 'Add a 140–160 character description with the price-from and a call to action.',
+  'Canonical': 'Add <link rel="canonical"> to the preferred https URL and 301-redirect duplicate domains to it.',
+  'Clear H1': 'Use one fixed H1 that names the service and area. No rotating or animated headline.',
+  'Sitemap': 'Publish /sitemap.xml listing every page and submit it in Search Console.',
+  'robots.txt': 'Publish /robots.txt that allows search and AI crawlers and points to the sitemap (kit: fixes/robots_ai_allowed.txt).',
+  'Image alt text': 'Give every image descriptive alt text (what it shows + area).',
+  'Content depth (300+ words)': 'Add at least 300 words: services, prices, location, how to book, and FAQs.',
+  'FAQ content': 'Add 5–8 questions customers really ask, each with a direct one-paragraph answer.',
+  'FAQPage schema': 'Add FAQPage JSON-LD that matches the visible FAQ.',
+  'AI crawlers allowed': 'Allow GPTBot, ClaudeBot, Google-Extended and PerplexityBot in robots.txt (on Cloudflare, turn off the AI-crawler block for this domain).',
+  'llms.txt': 'Publish /llms.txt: what you offer, prices, locations, contacts and key pages (kit: site-template/llms.template.txt).',
+  'Organization schema': 'Add Organization JSON-LD: name, logo, URL, sameAs social profiles, contactPoint.',
+  'Business-type schema': 'Add Hotel / NursingHome / EventVenue / LocalBusiness JSON-LD with address, geo, phone and opening hours.',
+  'Price visible': 'Show "from RM…" prices on the page as text, not only inside images.',
+  'Offer/price schema': 'Add Offer or PriceSpecification JSON-LD for each package or room type.',
+  'Contact path (WhatsApp/tel/form)': 'Add a wa.me WhatsApp link, a tel: link and a short form above the fold.',
+  'Clear CTA': 'Add one primary button (WhatsApp / Book now) above the fold and repeat it at the end.',
+  'Online booking/checkout': 'Add a date picker + price + checkout, or link straight to the booking engine, so an AI agent can complete a booking.'
+};
+window.FIX_SITE = {
+  'www.ibilik.com|Clear H1': 'The homepage H1 rotates (Private Office / Elderly Care / …). Make it one fixed H1, e.g. "Rooms for Rent in Malaysia", and move the rotating words below it.',
+  'www.ibilik.com|robots.txt': 'robots.txt returns 404. Publish /robots.txt at the root (kit: fixes/robots_ai_allowed.txt) with the Sitemap line.',
+  'www.ibilik.com|llms.txt': 'Publish /llms.txt at the root (kit: fixes/llms_ibilik.com.txt is ready to upload).',
+  'www.wonderspaces.com.my|AI crawlers allowed': 'Cloudflare managed robots.txt blocks AI training crawlers. In Cloudflare for this domain, turn off the AI-crawler block or allow Google-Extended, GPTBot and ClaudeBot.',
+  'www.elderlyhome.my|Site down': 'Site does not load on any address. Check domain renewal at the .my registrar, then DNS records, then the hosting account.',
+  'penang-hotels-booking.netlify.app|Site down': 'Netlify returns "Page not found": the live deploy has no index.html. Roll back to the last working deploy or redeploy with the right publish directory.'
+};
+window.FIX_P1 = new Set(['AI crawlers allowed', 'robots.txt', 'Business-type schema', 'Contact path (WhatsApp/tel/form)', 'Clear CTA', 'Price visible', 'Clear H1']);
+/* ---- dates: presets and comparison periods (local calendar days) ---- */
+window.DR = {
+  iso: (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'),
+  parse: (s) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s || '')); return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null; },
+  add: (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n),
+  days: (a, b) => Math.round((DR.parse(b) - DR.parse(a)) / 864e5) + 1,
+  preset(key) {
+    const t = new Date(); const today = new Date(t.getFullYear(), t.getMonth(), t.getDate()); const y = DR.add(today, -1);
+    const back = (n) => [DR.iso(DR.add(y, -(n - 1))), DR.iso(y)];
+    switch (key) {
+      case 'yesterday': return back(1);
+      case 'last7': return back(7);
+      case 'last14': return back(14);
+      case 'last28': return back(28);
+      case 'last90': return back(90);
+      case 'thismonth': { const f = new Date(today.getFullYear(), today.getMonth(), 1); return f > y ? [DR.iso(f), DR.iso(today)] : [DR.iso(f), DR.iso(y)]; }
+      case 'lastmonth': { const f = new Date(today.getFullYear(), today.getMonth() - 1, 1); const l = new Date(today.getFullYear(), today.getMonth(), 0); return [DR.iso(f), DR.iso(l)]; }
+      case 'thisyear': { const f = new Date(today.getFullYear(), 0, 1); return f > y ? [DR.iso(f), DR.iso(today)] : [DR.iso(f), DR.iso(y)]; }
+      default: return back(30);
+    }
+  },
+  cmp(from, to, mode) {
+    const a = DR.parse(from), b = DR.parse(to); if (!a || !b) return null;
+    if (mode === 'yoy') return [DR.iso(new Date(a.getFullYear() - 1, a.getMonth(), a.getDate())), DR.iso(new Date(b.getFullYear() - 1, b.getMonth(), b.getDate()))];
+    if (mode === 'prev') { const n = DR.days(from, to); const e = DR.add(a, -1); return [DR.iso(DR.add(e, -(n - 1))), DR.iso(e)]; }
+    return null;
+  },
+  /* the params a preset or compare choice implies; only what differs from p */
+  derive(p, over) {
+    const q = {range: p.range || 'last30', cmp: p.cmp || 'prev', date_from: p.date_from, date_to: p.date_to, cmp_from: p.cmp_from, cmp_to: p.cmp_to, gsc_min: p.gsc_min, ...(over || {})};
+    if (q.range !== 'custom') [q.date_from, q.date_to] = DR.preset(q.range);
+    const c = DR.cmp(q.date_from, q.date_to, q.cmp); if (c) [q.cmp_from, q.cmp_to] = c;
+    q.gsc_min = DR.gscMin(q.date_from, q.date_to);
+    const out = {}; Object.keys(q).forEach((k) => { if (q[k] !== p[k]) out[k] = q[k]; }); return out;
+  },
+  label(a, b) {
+    const A = DR.parse(a), B = DR.parse(b); if (!A || !B) return '—';
+    const f = (d, y) => d.getDate() + ' ' + d.toLocaleString('en-GB', {month: 'short'}) + (y ? ' ' + d.getFullYear() : '');
+    return (a === b ? f(A, 1) : f(A, A.getFullYear() !== B.getFullYear()) + ' – ' + f(B, 1));
+  },
+  on: () => (dash.params().cmp || 'prev') !== 'off',
+  /* Search Console keeps 16 months of data; a day of margin */
+  gscStart() { const t = new Date(); return DR.iso(new Date(t.getFullYear(), t.getMonth() - 16, t.getDate() + 2)); },
+  gscOk: (from) => !!from && from >= DR.gscStart(),
+  /* query-impression floor: 50 per 30 days, so long ranges stay one answer */
+  gscMin: (from, to) => Math.max(50, Math.round(50 * DR.days(from, to) / 30))
+};
+/* a change badge: good = a rise is good (false for bot sessions) */
+window.DL = {
+  set(el, v, prev, cur, good) {
+    el.classList.remove('up', 'down', 'good', 'bad', 'flat');
+    if (v == null) { el.textContent = (prev === 0 && cur > 0) ? 'new' : '—'; if (prev === 0 && cur > 0) el.classList.add('up', good === false ? 'bad' : 'good'); return; }
+    const t = Math.abs(v) < 0.0005 ? '0%' : d3.format(Math.abs(v) >= 10 ? '+,.0%' : '+.1%')(v);
+    el.textContent = t;
+    if (Math.abs(v) < 0.0005) { el.classList.add('flat'); return; }
+    el.classList.add(v > 0 ? 'up' : 'down', (v > 0) === (good !== false) ? 'good' : 'bad');
+  },
+  cell(td, v, prev, cur, good) { td.className = 'n cmpcol'; if (!DR.on()) { td.textContent = ''; return; } const sp = document.createElement('span'); sp.className = 'dl'; DL.set(sp, v, prev, cur, good); td.appendChild(sp); }
+};
+window.CC = {
+  pct: (v) => v == null || isNaN(v) ? '—' : Math.round(v * 100) + '%',
+  num: (v) => v == null || isNaN(v) ? '—' : d3.format(',')(Math.round(v)),
+  dec: (v, d) => v == null || isNaN(v) ? '—' : (+v).toFixed(d),
+  cls: (v) => v == null ? '' : v >= 0.7 ? 'g' : v >= 0.4 ? 'w' : 'b',
+  msg(tb, n, text) { tb.replaceChildren(); const td = tb.insertRow().insertCell(); td.colSpan = n; td.textContent = text; },
+  fill(tb, src, cols, rows, keyAttr) {
+    const s = dash.data(src);
+    if (s.status === 'error') return CC.msg(tb, cols.length, 'Could not load this table.');
+    if (s.status !== 'ok') return CC.msg(tb, cols.length, '—');
+    const list = rows || s.data;
+    if (!list.length) return CC.msg(tb, cols.length, 'Nothing for this brand yet.');
+    tb.replaceChildren();
+    list.forEach((r) => {
+      const tr = tb.insertRow();
+      if (keyAttr) tr.dataset.key = keyAttr(r);
+      cols.forEach((c) => {
+        const td = tr.insertCell();
+        const v = c.get ? c.get(r) : r[c.f];
+        if (c.n) td.className = 'n';
+        if (c.dl) { const d = c.dl(r) || {}; DL.cell(td, d.v, d.prev, d.cur, c.good); return; }
+        if (c.score) { const sp = document.createElement('span'); sp.className = 'sc ' + CC.cls(v); sp.textContent = CC.pct(v); td.appendChild(sp); }
+        else td.textContent = c.fmt ? c.fmt(v, r) : (v == null ? '' : String(v));
+      });
+    });
+    CC.label(tb);
+  },
+  label(tb) {
+    const t = tb.closest('table'); if (!t) return;
+    const hs = [...t.querySelectorAll('thead th')].map((h) => h.textContent.trim());
+    tb.querySelectorAll('tr').forEach((tr) => [...tr.cells].forEach((td, i) => { if (td.colSpan === 1) td.dataset.label = hs[i] || ''; }));
+  }
+};
+</script>
+<script>GHPATCH();</script>
+
+<script>
+/* Every GA4 / Search Console source has a twin for the comparison period (same query, cmp_from/cmp_to). */
+window.TWIN = new Set(['ga4', 'ga4_clicks', 'ga4_daily', 'gsc', 'wa_by_property', 'brand_wa', 'traffic_rows', 'site_scorecard', 'gsc_by_site', 'ga4_sites', 'ga4_totals', 'brand_traffic', 'brand_search', 'ga4_trend']);
+/* Windsor pulls: asking again with the same request continues the pull; a dropped request is retried up to 3 times */
+window.POLL = async (a, call, args) => {
+  let fails = 0;
+  if (!a) { try { a = await call('get_data', args, {poll: true}); } catch (e) { fails = 1; a = {status: 'pending'}; } }
+  for (let i = 0; i < 12 && a && a.status === 'pending'; i++) {
+    try { a = await call('get_data', args, {poll: true}); }
+    catch (e) { if (++fails > 3) throw e; await new Promise((r) => setTimeout(r, 3000 * fails)); }
+  }
+  return a;
+};
+const twinLoader = (id, def) => { dash.loader(id, def); dash.loader(id + '_cmp', {...def, description: def.description + ' (comparison period)'}); };
+const twinCalc = (id, def) => { dash.calc(id, def); dash.calc(id + '_cmp', {...def, title: def.title + ' · comparison period', description: def.description + ' Same, for the comparison period.', inputs: def.inputs.map((i) => TWIN.has(i) ? i + '_cmp' : i)}); };
+twinLoader('ga4', {description: 'Windsor.ai GA4 rows, renamed to the field names this page uses; if the pull is still running it asks again with the same request.', fn: async ({answer, call, args}) => {
+  let a = answer;
+  a = await POLL(a, call, args);
+  if (a && a.error) throw new Error(typeof a.error === 'string' ? a.error : (a.error.message || 'Windsor error'));
+  if (a && a.status === 'pending') throw new Error('GA4 pull is still running on Windsor.ai, refresh in a minute');
+  const rows = (a && a.data) || [];
+  if (!Array.isArray(rows)) throw new Error(a && a.note ? a.note : 'Windsor returned no rows');
+  return {columns: ['propertyName','hostName','sessionDefaultChannelGrouping','newVsReturning','sessions','engagedSessions','screenPageViews','conversions'], rows: rows.map((r) => ({propertyName: r.account_name, hostName: r.hostname, sessionDefaultChannelGrouping: r.session_default_channel_group, newVsReturning: r.new_vs_returning, sessions: +r.sessions || 0, engagedSessions: +r.engaged_sessions || 0, screenPageViews: +r.screen_page_views || 0, conversions: +r.conversions || 0}))};
+}});
+twinLoader('ga4_daily', {description: 'Windsor.ai GA4 daily rows for ibilik.com, renamed to the field names this page uses; asks again while the pull is running.', fn: async ({answer, call, args}) => {
+  let a = answer;
+  a = await POLL(a, call, args);
+  if (a && a.error) throw new Error(typeof a.error === 'string' ? a.error : (a.error.message || 'Windsor error'));
+  if (a && a.status === 'pending') throw new Error('GA4 pull is still running on Windsor.ai, refresh in a minute');
+  const rows = (a && a.data) || [];
+  if (!Array.isArray(rows)) throw new Error(a && a.note ? a.note : 'Windsor returned no rows');
+  return {columns: ['date','propertyName','sessionDefaultChannelGrouping','sessions','conversions'], rows: rows.map((r) => ({date: String(r.date), propertyName: r.account_name, sessionDefaultChannelGrouping: r.session_default_channel_group, sessions: +r.sessions || 0, conversions: +r.conversions || 0}))};
+}});
+twinLoader('gsc', {description: 'Windsor.ai returns rows under data; if the pull is still running it asks again with the same request until it is done.', fn: async ({answer, call, args}) => {
+  let a = answer;
+  a = await POLL(a, call, args);
+  if (a && a.error) throw new Error(typeof a.error === 'string' ? a.error : (a.error.message || 'Windsor error'));
+  if (a && a.status === 'pending') throw new Error('Search Console pull is still running on Windsor.ai — refresh in a minute');
+  if (a && !a.data && a.note) throw new Error('Too many Search Console rows for one answer: pick a shorter date range');
+  const rows = (a && a.data) || [];
+  if (!Array.isArray(rows)) throw new Error(a && a.note ? a.note : 'Windsor returned no rows');
+  return {columns: ['account_name','query','words_in_query','clicks','impressions','position'], rows: rows.map((r) => ({account_name: r.account_name, query: r.query, words_in_query: +r.words_in_query, clicks: +r.clicks, impressions: +r.impressions, position: +r.position}))};
+}});
+
+twinLoader('ga4_clicks', {description: 'Windsor.ai GA4 click and WhatsApp events by property, event name and link domain; asks again while the pull is running.', fn: async ({answer, call, args}) => {
+  let a = answer;
+  a = await POLL(a, call, args);
+  if (a && a.error) throw new Error(typeof a.error === 'string' ? a.error : (a.error.message || 'Windsor error'));
+  if (a && a.status === 'pending') throw new Error('GA4 pull is still running on Windsor.ai, refresh in a minute');
+  const rows = (a && a.data) || [];
+  if (!Array.isArray(rows)) throw new Error(a && a.note ? a.note : 'Windsor returned no rows');
+  const EX = /(^|\.)epoxyflake\.my$/i;
+  return {columns: ['propertyName', 'hostName', 'eventName', 'linkDomain', 'eventCount'], rows: rows.filter((r) => !EX.test(r.hostname || '')).map((r) => ({propertyName: r.account_name, hostName: r.hostname || '', eventName: r.event_name || '', linkDomain: r.link_domain || '', eventCount: +r.event_count || 0}))};
+}});
+twinCalc('wa_by_property', {title: 'WhatsApp clicks per property', description: 'Per property: outbound clicks to WhatsApp links (wa.me, wa.link, api.whatsapp.com, whatsapp.com, wasap.my), custom WhatsApp events (names with "whatsapp" or starting click_wa), and bit.ly clicks apart. WhatsApp clicks = the larger of outbound and custom, so one tap is not counted twice.', inputs: ['ga4_clicks'], fn: (clicks) => {
+  const WA = /(^|\.)(wa\.me|wa\.link|whatsapp\.com|wasap\.my)$/i; const CUSTOM = /whatsapp|^click_wa/i; const m = new Map();
+  clicks.forEach((r) => { const p = r.propertyName; if (!m.has(p)) m.set(p, {property: p, bkey: bkey(p), outbound_wa: 0, custom_wa: 0, short_clicks: 0, names: new Map()});
+    const o = m.get(p);
+    if (r.eventName === 'click') { if (WA.test(r.linkDomain)) o.outbound_wa += r.eventCount; else if (/^bit\.ly$/i.test(r.linkDomain)) o.short_clicks += r.eventCount; }
+    else if (CUSTOM.test(r.eventName)) { o.custom_wa += r.eventCount; o.names.set(r.eventName, (o.names.get(r.eventName) || 0) + r.eventCount); } });
+  return [...m.values()].map((o) => ({property: o.property, bkey: o.bkey, outbound_wa: o.outbound_wa, custom_wa: o.custom_wa, wa_clicks: Math.max(o.outbound_wa, o.custom_wa), short_clicks: o.short_clicks, custom_event: [...o.names.entries()].sort((a, b) => b[1] - a[1]).map((e) => e[0]).slice(0, 2).join(', ')}));
+}});
+twinCalc('brand_wa', {title: 'WhatsApp clicks per brand', description: 'WhatsApp clicks per brand for the selected dates; the bot-inflated Hemei JB and Sri Damansara LPs are left out.', inputs: ['wa_by_property'], fn: (wa) => [...BRANDS, {key: 'other', name: 'Other'}].map((b) => ({bkey: b.key, brand: b.name, wa_clicks: d3.sum(wa.filter((r) => r.bkey === b.key && !['Hemei JB LP', 'Hemei Sri Damansara LP'].includes(r.property)), (r) => r.wa_clicks)}))});
+twinCalc('traffic_rows', {title: 'GA4 by property with WhatsApp clicks and fixes', description: 'GA4 per property joined with its WhatsApp and bit.ly clicks, and the fix for each weakness found.', inputs: ['ga4_sites', 'wa_by_property'], fn: (sites, wa) => sites.map((s) => {
+  const w = wa.find((r) => r.property === s.property) || {wa_clicks: 0, outbound_wa: 0, custom_wa: 0, short_clicks: 0, custom_event: ''};
+  let fix = '';
+  if (s.note) fix = s.fix;
+  else if (s.key_events === 0 && w.custom_wa > 0) fix = 'WhatsApp clicks are tracked as ' + w.custom_event + ' (' + w.custom_wa + ' in this period) and were marked as a key event on 11 Dec 2026, so key events count from today. No action needed.';
+  else if (s.key_events === 0 && w.outbound_wa > 0) fix = 'WhatsApp button works (' + w.outbound_wa + ' clicks in this period) but is recorded only as an outbound "click". In GA4 Admin > Events > Create event (no code), create whatsapp_click from event click where link_url contains wa.me, wa.link or api.whatsapp.com, so it counts as a key event.';
+  else if (s.key_events === 0 && w.short_clicks > 0) fix = w.short_clicks + ' bit.ly clicks: if the WhatsApp button uses a bit.ly link, create whatsapp_click from click where link_domain is bit.ly, or change the button to a wa.me link so it is tracked as WhatsApp.';
+  else if (s.sessions >= 100 && s.key_events === 0) fix = 'No WhatsApp or lead clicks recorded. Make the WhatsApp button a plain wa.me link and turn on Enhanced measurement > Outbound clicks in the GA4 web stream.';
+  else fix = s.fix;
+  return {...s, wa_clicks: w.wa_clicks, short_clicks: w.short_clicks, wa_rate: s.sessions ? w.wa_clicks / s.sessions : null, fix};
+})});
+twinCalc('site_scorecard', {title: 'Website scorecard', description: 'One row per website: GA4 traffic and WhatsApp clicks joined with its site-audit score, ranked inside its brand by WhatsApp clicks, with a verdict against the brand average and the fix.', inputs: ['traffic_rows', 'audit_scores', 'audit_fixes', 'matrix_sites'], fn: (tr, scores, fixes, mx) => {
+  const norm = (u) => String(u || '').toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/\/$/, '');
+  const pct = (v) => Math.round(v * 1000) / 10 + '%';
+  const rows = tr.map((r) => ({id: r.property, site: norm(r.host) || norm(r.property), property: r.property, bkey: r.bkey, sessions: r.sessions, engaged_rate: r.engaged_rate, key_events: r.key_events, wa_clicks: r.wa_clicks, wa_rate: r.wa_rate, returning_share: r.returning_share, bot: !!r.note, tfix: r.note || r.key_events === 0 ? (r.fix || '') : '', readiness: null, status: 'Live'}));
+  scores.forEach((s) => {
+    const k = norm(s.site); const match = rows.filter((r) => r.site === k).sort((a, b) => b.sessions - a.sessions)[0];
+    if (match) { match.readiness = s.overall; match.status = s.status; }
+    else { const parent = k.includes('/') ? rows.find((r) => r.site === k.split('/')[0]) : null;
+      rows.push({id: s.site, site: k, property: parent ? parent.property + ' (section)' : 'Not in GA4', section: parent ? parent.site : '', bkey: s.bkey, sessions: null, engaged_rate: null, key_events: null, wa_clicks: null, wa_rate: null, returning_share: null, bot: false, tfix: '', readiness: s.overall, status: s.status}); }
+  });
+  (mx || []).forEach((m) => {
+    const hit = rows.find((r) => r.property === m.ga4_property);
+    const mfix = 'Matrix site, live at ' + m.netlify_host + '. Link ' + m.domain + ' in its Netlify project (Domain management), then traffic and ' + m.key_event + ' clicks (GA4 ' + m.measurement_id + ') show here.';
+    if (hit) { hit.site = m.domain; hit.matrix = true; hit.mfix = mfix; }
+    else rows.push({id: m.ga4_property, site: m.domain, property: m.ga4_property, bkey: m.bkey, sessions: 0, engaged_rate: null, key_events: 0, wa_clicks: 0, wa_rate: null, returning_share: null, bot: false, tfix: '', readiness: null, status: 'Live', matrix: true, mfix});
+  });
+  rows.forEach((r) => { const f = fixes.find((x) => norm(x.site) === r.site && (x.priority === 'P0' || x.priority === 'P1')); r.afix = f ? f.check + ': ' + f.fix : ''; });
+  d3.group(rows, (r) => r.bkey).forEach((rs) => {
+    const ok = rs.filter((r) => !r.bot && r.sessions >= 50);
+    const tot = d3.sum(ok, (r) => r.wa_clicks || 0); const sess = d3.sum(ok, (r) => r.sessions); const avg = sess ? tot / sess : 0;
+    const ranked = rs.filter((r) => !r.bot && r.sessions != null && !(r.matrix && !r.sessions)).sort((a, b) => (b.wa_clicks || 0) - (a.wa_clicks || 0) || b.sessions - a.sessions);
+    ranked.forEach((r, i) => { r.rank = i + 1; });
+    rs.forEach((r) => {
+      r.lead_share = !r.bot && tot && r.wa_clicks != null ? r.wa_clicks / tot : null;
+      let v, f;
+      if (r.status !== 'Live') { v = 'Down'; f = r.afix; }
+      else if (r.bot) { v = 'Bot traffic, not ranked'; f = r.tfix; }
+      else if (r.section) { v = 'Section of ' + r.section + ', traffic counted there'; f = r.afix || 'Track it as its own view: filter GA4 by page path /' + r.site.split('/').slice(1).join('/') + ' to see its traffic and WhatsApp clicks.'; }
+      else if (r.matrix && !r.sessions) { v = 'New matrix site · no visits yet'; f = r.mfix; }
+      else if (r.matrix && r.sessions < 50) { v = 'New matrix site · ' + r.sessions + ' sessions so far'; f = r.mfix; }
+      else if (r.sessions == null) { v = 'No GA4 data'; f = 'Measure it: put this site under a GA4 property, or check its tag, so traffic and WhatsApp taps show up.'; }
+      else if (r.sessions < 50) { v = 'Little traffic'; f = 'Under 50 sessions in this period: send traffic to it (ads, SEO, links from the main brand site) or fold it into a stronger site.'; }
+      else if (r.rank === 1 && r.wa_clicks > 0) { v = 'Top lead source'; f = r.tfix || r.afix || 'Protect it: keep price, WhatsApp and rankings current; scale ad spend here first.'; }
+      else if (!r.wa_clicks) { v = 'No WhatsApp taps'; f = r.tfix || 'Add a wa.me WhatsApp button above the fold and turn on Enhanced measurement > Outbound clicks.'; }
+      else if (r.wa_rate >= avg) { v = 'Converts above brand average (' + pct(r.wa_rate) + ' vs ' + pct(avg) + ')'; f = r.tfix || 'Scale it: it turns visits into WhatsApp taps better than the brand average, so send more traffic here.' + (r.afix ? ' ' + r.afix : ''); }
+      else { v = 'Converts below brand average (' + pct(r.wa_rate) + ' vs ' + pct(avg) + ')'; f = 'Show price and the WhatsApp button above the fold, match the headline to the ad or search keyword, and copy the layout of the brand\'s top site.' + (r.tfix ? ' ' + r.tfix : '') + (r.afix ? ' ' + r.afix : ''); }
+      r.verdict = v; r.fix = f;
+    });
+  });
+  return rows.map(({tfix, afix, section, mfix, ...r}) => ({...r, brand: (BRANDS.find((b) => b.key === r.bkey) || {name: 'Unassigned'}).name})).sort((a, b) => a.bkey.localeCompare(b.bkey) || (a.rank || 999) - (b.rank || 999));
+}});
+twinCalc('gsc_by_site', {title: 'Search Console clicks per website', description: 'Clicks and impressions per Search Console site for the selected dates, queries with at least 50 impressions per 30 days of the range.', inputs: ['gsc'], fn: (gsc) => [...d3.rollup(gsc, (rs) => ({clicks: d3.sum(rs, (r) => r.clicks), impressions: d3.sum(rs, (r) => r.impressions)}), (r) => String(r.account_name).toLowerCase().replace(/^sc-domain:/, '').replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/\/$/, ''))].map(([site, v]) => ({site, ...v}))});
+twinCalc('ga4_sites', {title: 'GA4 by property (bots removed)', description: 'Sessions, engagement, key events and returning share per property, tagged with its brand; for ibilik.com the AI Assistant and Unassigned channels are removed as SparkTraffic bot traffic.', inputs: ['ga4'], fn: (ga4) => {
+  const BOT = new Set(['AI Assistant', 'Unassigned']);
+  const by = new Map();
+  ga4.forEach((r) => {
+    if (EXCLUDE_HOST.test(r.hostName || '')) return;
+    const p = r.propertyName; const isBot = p === 'ibilik.com' && BOT.has(r.sessionDefaultChannelGrouping);
+    if (!by.has(p)) by.set(p, {property: p, hosts: new Map(), ch: new Map(), sessions: 0, engaged: 0, views: 0, key_events: 0, ret: 0, newv: 0, bot_sessions: 0});
+    const o = by.get(p); const s = +r.sessions || 0;
+    if (isBot) { o.bot_sessions += s; return; }
+    o.sessions += s; o.engaged += +r.engagedSessions || 0; o.views += +r.screenPageViews || 0; o.key_events += +r.conversions || 0;
+    if (r.newVsReturning === 'returning') o.ret += s; else if (r.newVsReturning === 'new') o.newv += s;
+    o.hosts.set(r.hostName, (o.hosts.get(r.hostName) || 0) + s);
+    o.ch.set(r.sessionDefaultChannelGrouping, (o.ch.get(r.sessionDefaultChannelGrouping) || 0) + s);
+  });
+  const top = (m) => [...m.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] || '';
+  return [...by.values()].map((o) => ({property: o.property, bkey: bkey(o.property), host: top(o.hosts), sessions: o.sessions, engaged_rate: o.sessions ? o.engaged / o.sessions : null, views_per_session: o.sessions ? o.views / o.sessions : null, key_events: o.key_events, kev_rate: o.sessions ? o.key_events / o.sessions : null, returning_share: (o.ret + o.newv) ? o.ret / (o.ret + o.newv) : null, top_channel: top(o.ch), bot_sessions: o.bot_sessions, note: ['Hemei JB LP', 'Hemei Sri Damansara LP'].includes(o.property) ? 'Bot-inflated (millions of form_submit events); left out of totals' : '', fix: ['Hemei JB LP', 'Hemei Sri Damansara LP'].includes(o.property) ? 'Bot-inflated, left out of totals. Block the bots at Cloudflare (Bot Fight Mode or a WAF rule), add reCAPTCHA or a honeypot to the form, and exclude bot traffic in GA4 with a data filter.' : (o.sessions >= 100 && o.key_events === 0 ? 'No key events in this period. Key events were set up on 11 Dec 2026 and count from then; if still 0 after a week, tag WhatsApp, tel: and form clicks in Google Tag Manager as whatsapp_click.' : (o.sessions >= 100 && o.engaged / o.sessions < 0.35 ? 'Low engagement (' + Math.round(o.engaged / o.sessions * 100) + '%): match the headline to the ad or search keyword, show price and WhatsApp above the fold, and check mobile speed.' : ''))})).sort((a, b) => b.sessions - a.sessions);
+}});
+twinCalc('ga4_totals', {title: 'GA4 totals', description: 'Real sessions across all GA4 properties (bot-inflated properties left out) and bot sessions removed from ibilik.com.', inputs: ['ga4_sites'], fn: (sites) => { const ok = sites.filter((d) => !d.note); return [{sessions: d3.sum(ok, (d) => d.sessions), key_events: d3.sum(ok, (d) => d.key_events), bot_sessions: d3.sum(sites, (d) => d.bot_sessions), properties: sites.length}]; }});
+twinCalc('brand_traffic', {title: 'GA4 totals per brand', description: 'Real sessions and key events per brand for the selected dates, bot-inflated properties left out.', inputs: ['ga4_sites'], fn: (sites) => [...BRANDS, {key: 'other', name: 'Other group sites'}].map((b) => { const ss = sites.filter((r) => r.bkey === b.key); const ok = ss.filter((r) => !r.note); return {bkey: b.key, brand: b.name, properties: ss.length, sessions: d3.sum(ok, (r) => r.sessions), key_events: d3.sum(ok, (r) => r.key_events)}; })});
+twinCalc('brand_search', {title: 'Search Console clicks per brand', description: 'Clicks and impressions per brand from Search Console queries with at least 50 impressions per 30 days of the range, for the selected dates.', inputs: ['gsc'], fn: (gsc) => BRANDS.map((b) => { const g = gsc.filter((r) => bkey(r.account_name) === b.key); return {bkey: b.key, brand: b.name, gsc_clicks: g.length ? d3.sum(g, (r) => r.clicks) : null, gsc_impr: g.length ? d3.sum(g, (r) => r.impressions) : null}; })});
+twinCalc('ga4_trend', {title: 'ibilik.com daily: real vs bot', description: 'Daily ibilik.com sessions split into bot channels (AI Assistant, Unassigned) and everything else.', inputs: ['ga4_daily'], fn: (daily) => {
+  const BOT = new Set(['AI Assistant', 'Unassigned']); const m = new Map();
+  daily.filter((r) => r.propertyName === 'ibilik.com').forEach((r) => {
+    const k = String(r.date); if (!m.has(k)) m.set(k, {date: k, real: 0, bot: 0});
+    m.get(k)[BOT.has(r.sessionDefaultChannelGrouping) ? 'bot' : 'real'] += +r.sessions || 0;
+  });
+  return [...m.values()].sort((a, b) => a.date.localeCompare(b.date));
+}});
+/* AI tests and site crawls are kept as history: each row carries its run date (tested / crawled).
+   Tables use the latest run; the headline tiles compare runs. Rows saved before history was kept have no date:
+   AI rows count as the 14 Dec 2026 test, audit rows as the 15 Dec 2026 crawl. */
+window.AUDIT_P = {seo: ['Title tag','Meta description','Canonical','Clear H1','Sitemap','robots.txt','Image alt text','Content depth (300+ words)'], aeo: ['FAQ content','FAQPage schema','Content depth (300+ words)','Price visible','Clear H1'], geo: ['AI crawlers allowed','llms.txt','Organization schema','Business-type schema','robots.txt','Sitemap'], ax: ['Contact path (WhatsApp/tel/form)','Clear CTA','Price visible','Business-type schema','Clear H1'], commerce: ['Offer/price schema','Price visible','Online booking/checkout','Contact path (WhatsApp/tel/form)']};
+window.AI_DAY = (r) => /^\d{4}-\d{2}-\d{2}/.test(String(r.tested || '')) ? String(r.tested).slice(0, 10) : '2026-12-14';
+window.AUDIT_DAY = (r) => /^\d{4}-\d{2}-\d{2}/.test(String(r.crawled || '')) ? String(r.crawled).slice(0, 10) : '2026-12-15';
+window.AUDIT_OVERALL = (s) => { const isTrue = (v) => v === true || v === 'true' || v === 1; return d3.mean(Object.values(AUDIT_P), (cs) => cs.filter((c) => isTrue(s[c])).length / cs.length); };
+const latestOf = (rows, day) => { const d = d3.max(rows, day); return rows.filter((r) => day(r) === d); };
+dash.calc('ai_cur', {title: 'AI answer tests · latest run', description: 'Rows of the most recent AI test run (rows without a date count as the 14 Dec 2026 test).', inputs: ['ai_visibility'], fn: (ai) => latestOf(ai, AI_DAY)});
+dash.calc('audit_cur', {title: 'Site audit · latest crawl', description: 'Rows of the most recent site crawl (rows without a date count as the 15 Dec 2026 crawl).', inputs: ['site_audit'], fn: (sites) => latestOf(sites, AUDIT_DAY)});
+dash.calc('ai_runs', {title: 'AI mention rate per test run', description: 'Per test date: share of tested answers naming any of our brands, overall and per brand.', inputs: ['ai_visibility'], fn: (ai) => [...d3.group(ai, AI_DAY)].map(([date, rs]) => {
+  const brands = {}; d3.group(rs, (r) => bkey(r.brand)).forEach((b, k) => { brands[k] = d3.mean(b, (r) => +r.mentioned); });
+  return {date, rate: d3.mean(rs, (r) => +r.mentioned), tests: rs.length, mentioned: d3.sum(rs, (r) => +r.mentioned), brands};
+}).sort((a, b) => a.date.localeCompare(b.date))});
+dash.calc('audit_runs', {title: 'AI readiness per crawl', description: 'Per crawl date: average overall score of live sites, overall and per brand.', inputs: ['site_audit'], fn: (sites) => [...d3.group(sites, AUDIT_DAY)].map(([date, rs]) => {
+  const live = rs.filter((r) => r.status === 'Live'); const brands = {}; d3.group(live, (r) => bkey(r.brand)).forEach((b, k) => { brands[k] = d3.mean(b, AUDIT_OVERALL); });
+  return {date, rate: live.length ? d3.mean(live, AUDIT_OVERALL) : null, sites: live.length, brands};
+}).sort((a, b) => a.date.localeCompare(b.date))});
+dash.calc('audit_scores', {title: 'Pillar scores per site', description: 'Share of checks passed in each pillar per site, tagged with its brand; overall is the average of the five pillars.', inputs: ['audit_cur'], fn: (sites) => {
+  const P = AUDIT_P;
+  const isTrue = (v) => v === true || v === 'true' || v === 1;
+  return sites.map((s) => { const o = {brand: s.brand, bkey: bkey(s.brand), site: s.site, status: s.status}; Object.entries(P).forEach(([k, cs]) => { o[k] = cs.filter((c) => isTrue(s[c])).length / cs.length; }); o.overall = (o.seo + o.aeo + o.geo + o.ax + o.commerce) / 5; return o; }).sort((a, b) => b.overall - a.overall);
+}});
+dash.calc('audit_avg', {title: 'Average AI readiness', description: 'Mean overall score of live sites (down sites excluded).', inputs: ['audit_scores'], fn: (scores) => d3.mean(scores.filter((s) => s.status === 'Live'), (s) => s.overall)});
+dash.calc('audit_checks', {title: 'Pass count per check', description: 'How many live audited sites pass each check.', inputs: ['audit_cur'], fn: (sites) => {
+  const pillar = {'Title tag':'SEO','Meta description':'SEO','Canonical':'SEO','Clear H1':'SEO/AEO/AX','Sitemap':'SEO/GEO','robots.txt':'SEO/GEO','Image alt text':'SEO','Content depth (300+ words)':'SEO/AEO','FAQ content':'AEO','FAQPage schema':'AEO','AI crawlers allowed':'GEO','llms.txt':'GEO','Organization schema':'GEO','Business-type schema':'GEO/AX','Price visible':'AEO/AX/Commerce','Offer/price schema':'Commerce','Contact path (WhatsApp/tel/form)':'AX/Commerce','Clear CTA':'AX','Online booking/checkout':'Commerce'};
+  const live = sites.filter((s) => s.status === 'Live'); const isTrue = (v) => v === true || v === 'true' || v === 1;
+  return Object.keys(pillar).map((c) => ({check: c, pillar: pillar[c], passing: live.filter((s) => isTrue(s[c])).length + ' / ' + live.length, rate: live.filter((s) => isTrue(s[c])).length / live.length, fix: FIX[c], failing_sites: live.filter((s) => !isTrue(s[c])).map((s) => s.site).join(', ') || 'None'})).sort((a, b) => a.rate - b.rate);
+}});
+dash.calc('brand_ai', {title: 'AI and audit per brand', description: 'Per brand: share of tested AI answers naming it (all, broad, niche), average readiness of its live audited sites, and proposed domains.', inputs: ['ai_cur', 'audit_scores', 'domain_matrix'], fn: (ai, scores, domains) => {
+  const rate = (rs) => rs.length ? d3.mean(rs, (r) => +r.mentioned) : null;
+  return BRANDS.map((b) => { const a = ai.filter((r) => bkey(r.brand) === b.key); const s = scores.filter((r) => r.bkey === b.key && r.status === 'Live'); const d = domains.filter((r) => bkey(r.brand) === b.key);
+    return {bkey: b.key, brand: b.name, ai_rate: rate(a), ai_broad: rate(a.filter((r) => r.tier === 'Broad')), ai_niche: rate(a.filter((r) => r.tier === 'Niche')), answers: a.length, readiness: s.length ? d3.mean(s, (r) => r.overall) : null, sites: s.length, domains: d.length, p1: d.filter((r) => r.priority === 'P1').length}; });
+}});
+dash.calc('ai_brand_engine', {title: 'AI mention rate per brand and engine', description: 'Share of tested answers naming the brand, per engine, split by broad and niche prompts.', inputs: ['ai_cur'], fn: (ai) => {
+  const rate = (rs) => rs.length ? d3.mean(rs, (r) => +r.mentioned) : null; const out = [];
+  d3.group(ai, (r) => bkey(r.brand), (r) => r.engine).forEach((byEng, k) => byEng.forEach((rs, engine) => out.push({bkey: k, engine, broad: rate(rs.filter((r) => r.tier === 'Broad')), niche: rate(rs.filter((r) => r.tier === 'Niche')), overall: rate(rs), answers: rs.length})));
+  return out.sort((a, b) => b.overall - a.overall);
+}});
+dash.calc('ai_matrix', {title: 'AI mention rate by brand', description: 'Share of tested answers naming the brand, split by prompt tier and engine.', inputs: ['ai_cur'], fn: (ai) => {
+  const rate = (rs) => rs.length ? d3.mean(rs, (r) => +r.mentioned) : null;
+  return [...d3.group(ai, (r) => r.brand)].map(([brand, rs]) => {
+    const o = {brand, broad: rate(rs.filter((r) => r.tier === 'Broad')), niche: rate(rs.filter((r) => r.tier === 'Niche')), chatgpt: rate(rs.filter((r) => r.engine === 'ChatGPT')), google: rate(rs.filter((r) => r.engine === 'Google AI Mode')), gemini: rate(rs.filter((r) => r.engine === 'Gemini')), perplexity: rate(rs.filter((r) => r.engine === 'Perplexity')), aio: rate(rs.filter((r) => r.engine === 'Google AI Overviews')), claude: rate(rs.filter((r) => r.engine === 'Claude')), grok: rate(rs.filter((r) => r.engine === 'Grok'))};
+    const f = [];
+    if (o.broad === 0) f.push('Never named on broad questions: get onto the "best of" lists and directories engines cite, publish a comparison guide, launch the P1 matrix domains.');
+    else if (o.broad < 0.5) f.push('Weak on broad questions: add a category guide page and get listed on the directories engines cite.');
+    if (o.niche < 1) f.push('Gaps on niche questions: publish area and price pages with FAQ schema.');
+    if (o.gemini === 0) f.push('Absent on Gemini: allow Google-Extended, complete Google Business Profiles, add Organization and business schema.');
+    if (o.aio === 0) f.push('Absent from AI Overviews: rank in Google\'s top 10 for the query with a direct answer paragraph (price, area) and FAQPage schema.');
+    if (o.claude === 0) f.push('Absent on Claude: allow ClaudeBot and Claude-SearchBot in robots.txt, publish llms.txt, and get listed on the sites it cites.');
+    if (o.grok === 0) f.push('Absent on Grok: Grok leans on X and live web results; post offers with price and area on X and get cited by news and directory sites.');
+    o.fix = f.join(' ') || 'Strong everywhere tested: keep prices, reviews and listings current.';
+    return o;
+  });
+}});
+dash.calc('ai_engine', {title: 'AI mention rate by engine', description: 'Share of tested answers per engine that name any of our brands.', inputs: ['ai_cur'], fn: (ai) => [...d3.group(ai, (r) => r.engine)].map(([engine, rs]) => ({engine, rate: d3.mean(rs, (r) => +r.mentioned), answers: rs.length})).sort((a, b) => b.rate - a.rate)});
+dash.calc('ai_overall', {title: 'AI mention rate overall', description: 'Mentioned answers and total tested answers.', inputs: ['ai_cur'], fn: (ai) => [{rate: d3.mean(ai, (r) => +r.mentioned), tests: ai.length, mentioned: d3.sum(ai, (r) => +r.mentioned)}]});
+dash.calc('audit_fixes', {title: 'Fixes per site', description: 'Every failed audit check per site with its fix and priority: P0 site down, P1 blocks AI engines or customers, P2 the rest.', inputs: ['audit_cur'], fn: (sites) => {
+  const isTrue = (v) => v === true || v === 'true' || v === 1; const out = [];
+  sites.forEach((s) => {
+    if (s.status !== 'Live') { out.push({bkey: bkey(s.brand), site: s.site, check: 'Site down', pillar: 'All', priority: 'P0', fix: FIX_SITE[s.site + '|Site down'] || 'Site does not load: check domain renewal, DNS and hosting before anything else.'}); return; }
+    Object.keys(FIX).forEach((c) => { if (!isTrue(s[c])) out.push({bkey: bkey(s.brand), site: s.site, check: c, pillar: '', priority: FIX_P1.has(c) ? 'P1' : 'P2', fix: FIX_SITE[s.site + '|' + c] || FIX[c]}); });
+  });
+  return out.sort((a, b) => a.priority.localeCompare(b.priority) || a.site.localeCompare(b.site));
+}});
+dash.calc('ai_rows', {title: 'AI answers with fixes', description: 'Each tested AI answer with the action to get the brand named, or named first.', inputs: ['ai_cur'], fn: (ai) => {
+  const OURS = /ibilik|swingandpillows|kingston|hemei|labebe|wonderspace|wonderfest|artelier|gfgtower|klangvalleyhospital|roomsos/;
+  return ai.map((r) => {
+    const others = String(r.cited_domains || '').split(',').map((d) => d.trim()).filter((d) => d && !OURS.test(d)).slice(0, 3).join(', ');
+    let fix;
+    if (r.placement === 'Top pick') fix = 'Holding #1: keep price, address and reviews current on the page and on Google Business Profile.';
+    else if (r.placement === 'Listed') fix = 'Named but not first: put a short answer block (price-from, location, WhatsApp) at the top of the page, add reviews and Offer schema' + (others ? '; the engine also leaned on ' + others : '') + '.';
+    else if (r.tier === 'Broad') fix = 'Not named: ' + (others ? 'the engine built this answer from ' + others + '. Get listed on the directories and "best of" lists among them, ' : 'get listed on directories and "best of" lists, ') + 'publish a comparison guide on the brand site, and launch the P1 matrix domains for this query.';
+    else fix = 'Not named: publish a page for this exact need (area + price + FAQ schema) and complete the Google Business Profile for that branch' + (others ? '; competitors were found via ' + others : '') + '.';
+    if (r.engine === 'Gemini' && r.placement !== 'Top pick') fix += ' Gemini leans on Google data: allow Google-Extended and keep Google Business Profiles complete.';
+    return {bkey: bkey(r.brand), brand: r.brand, tier: r.tier, prompt: r.prompt, engine: r.engine, placement: r.placement, answer_summary: r.answer_summary, cited_domains: r.cited_domains, fix};
+  });
+}});
+dash.calc('gsc_ladder', {title: 'Search ladder broad to niche', description: 'Non-branded queries grouped by length per site, tagged with its brand; position weighted by impressions.', inputs: ['gsc'], fn: (gsc) => {
+  const BR = /ibilik|i bilik|iblik|swing|pillow|kingston|kingstone|lilla|lila |hemei|wonderfest|wonder fest|wonderspace|lena hall|glasshouse|dynasty|wyndham|g ballroom|artelier/i;
+  const tier = (w) => w <= 2 ? 'Broad' : w === 3 ? 'Mid' : 'Niche'; const out = [];
+  d3.group(gsc.filter((r) => !BR.test(r.query)), (r) => r.account_name, (r) => tier(r.words_in_query)).forEach((byTier, site) => ['Broad','Mid','Niche'].forEach((t) => { const rs = byTier.get(t) || []; if (!rs.length) return; const imp = d3.sum(rs, (r) => r.impressions); out.push({site, bkey: bkey(site), tier: t, queries: rs.length, impressions: imp, clicks: d3.sum(rs, (r) => r.clicks), position: imp ? d3.sum(rs, (r) => r.position * r.impressions) / imp : null}); }));
+  return out.sort((a, b) => a.site.localeCompare(b.site));
+}});
+dash.calc('gsc_opps', {title: 'Search quick wins', description: 'Non-branded queries at average position 4 to 20, most impressions first, top 25 per brand.', inputs: ['gsc'], fn: (gsc) => {
+  const BR = /ibilik|i bilik|iblik|swing|pillow|kingston|kingstone|lilla|lila |hemei|wonderfest|wonder fest|wonderspace|lena hall|glasshouse|dynasty|wyndham|g ballroom|artelier/i;
+  const rows = gsc.filter((r) => !BR.test(r.query) && r.position >= 4 && r.position <= 20).sort((a, b) => b.impressions - a.impressions).map((r) => ({site: r.account_name, bkey: bkey(r.account_name), query: r.query, impressions: r.impressions, clicks: r.clicks, position: r.position, action: r.position <= 10 ? 'On page 1 at ' + r.position.toFixed(1) + ': rewrite the title and meta description to lead with "' + r.query + '" and a price, to win more clicks.' : 'On page 2: add a section answering "' + r.query + '" (price, area, FAQ), link to it from the homepage, or cover it with a matrix domain.'}));
+  return [...d3.group(rows, (r) => r.bkey).values()].flatMap((rs) => rs.slice(0, 25));
+}});
+</script>
+
+<script>
+/* ---- change vs the comparison period ---- */
+window.CHG = (c, p) => (c == null || p == null) ? null : (p === 0 ? (c === 0 ? 0 : null) : (c - p) / p);
+dash.calc('kpi_delta', {title: 'Headline change vs comparison period', description: 'Real sessions, key events and ibilik.com bot sessions in the selected and the comparison dates; change = (selected − comparison) ÷ comparison.', inputs: ['ga4_totals', 'ga4_totals_cmp'], fn: (now, prev) => {
+  const a = now[0] || {}, b = prev[0] || {};
+  return [{sessions: a.sessions, sessions_prev: b.sessions, sessions_chg: CHG(a.sessions, b.sessions), key_events: a.key_events, key_events_prev: b.key_events, key_events_chg: CHG(a.key_events, b.key_events), bot: a.bot_sessions, bot_prev: b.bot_sessions, bot_chg: CHG(a.bot_sessions, b.bot_sessions)}];
+}});
+dash.calc('brand_delta', {title: 'Brand change vs comparison period', description: 'Per brand: sessions, key events and WhatsApp clicks in the comparison dates, and the change = (selected − comparison) ÷ comparison.', inputs: ['brand_traffic', 'brand_traffic_cmp', 'brand_wa', 'brand_wa_cmp'], fn: (t, tp, w, wp) => {
+  const f = (rs, k, fld) => { const r = rs.find((x) => x.bkey === k); return r ? r[fld] : null; };
+  return t.map((r) => { const k = r.bkey;
+    const s = f(t, k, 'sessions'), sp = f(tp, k, 'sessions'), e = f(t, k, 'key_events'), ep = f(tp, k, 'key_events'), wa = f(w, k, 'wa_clicks'), wap = f(wp, k, 'wa_clicks');
+    return {bkey: k, brand: r.brand, sessions_prev: sp, sessions_chg: CHG(s, sp), key_events_prev: ep, key_events_chg: CHG(e, ep), wa_prev: wap, wa_chg: CHG(wa, wap)}; });
+}});
+dash.calc('gsc_delta', {title: 'Search clicks change vs comparison period', description: 'Per brand: Search Console clicks in the comparison dates, and the change = (selected − comparison) ÷ comparison.', inputs: ['brand_search', 'brand_search_cmp'], fn: (g, gp) => g.map((r) => {
+  const p = gp.find((x) => x.bkey === r.bkey) || {};
+  return {bkey: r.bkey, gsc_prev: p.gsc_clicks ?? null, gsc_chg: CHG(r.gsc_clicks, p.gsc_clicks ?? null)};
+})});
+dash.calc('site_delta', {title: 'Website change vs comparison period', description: 'Per website: sessions and WhatsApp clicks in the comparison dates, and the change = (selected − comparison) ÷ comparison.', inputs: ['site_scorecard', 'site_scorecard_cmp'], fn: (now, prev) => now.map((r) => {
+  const p = prev.find((x) => x.id === r.id) || {};
+  return {id: r.id, sessions_prev: p.sessions ?? null, sessions_chg: CHG(r.sessions, p.sessions ?? (r.sessions == null ? null : 0)), wa_prev: p.wa_clicks ?? null, wa_chg: CHG(r.wa_clicks, p.wa_clicks ?? (r.wa_clicks == null ? null : 0))};
+})});
+dash.calc('traffic_delta', {title: 'GA4 property change vs comparison period', description: 'Per GA4 property: sessions, key events and WhatsApp clicks in the comparison dates, and the change = (selected − comparison) ÷ comparison.', inputs: ['traffic_rows', 'traffic_rows_cmp'], fn: (now, prev) => now.map((r) => {
+  const p = prev.find((x) => x.property === r.property) || {sessions: 0, key_events: 0, wa_clicks: 0};
+  return {property: r.property, sessions_prev: p.sessions, sessions_chg: CHG(r.sessions, p.sessions), key_events_prev: p.key_events, key_events_chg: CHG(r.key_events, p.key_events), wa_prev: p.wa_clicks, wa_chg: CHG(r.wa_clicks, p.wa_clicks)};
+})});
+</script>
+
+<script>
+/* ---- tabs ---- */
+window.openTab = (key) => {
+  const isSum = key === 'summary';
+  document.querySelectorAll('[data-panel="summary"]').forEach((p) => { p.hidden = !isSum; });
+  document.querySelectorAll('[data-panel="brand"]').forEach((p) => { p.hidden = isSum; });
+  document.querySelectorAll('.tabs [data-tab]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === key)));
+  if (!isSum) dash.setParams({brand: key});
+  dash.setLink('tab-' + key);
+};
+document.querySelectorAll('.tabs [data-tab]').forEach((b) => b.addEventListener('click', () => openTab(b.dataset.tab)));
+(() => { const h = (location.hash || '').replace('#tab-', ''); if (BRANDS.some((x) => x.key === h)) openTab(h); })();
+window.addEventListener('beforeprint', () => { document.querySelectorAll('[data-panel]').forEach((p) => { p.hidden = false; }); });
+window.addEventListener('afterprint', () => { const sel = document.querySelector('.tabs [aria-selected="true"]'); openTab(sel ? sel.dataset.tab : 'summary'); });
+dash.onData(() => {
+  const k = curB(); const p1 = (BRANDS.find((x) => x.key === k) || {}).p1 !== false;
+  document.querySelectorAll('#b-trend-card').forEach((c) => { c.hidden = k !== 'ibilik'; });
+  document.querySelectorAll('#b-note').forEach((c) => { c.hidden = p1; });
+  document.querySelectorAll('#b-takeaway, #bkpi-ai, #bkpi-ready, #bkpi-dom, #b-ai, #b-audit, #b-search, #b-domains, #b-matrix').forEach((c) => { c.hidden = !p1; });
+});
+</script>
+
+<script>
+/* ---- date range and comparison controls ---- */
+(() => { const up = DR.derive(dash.params()); if (Object.keys(up).length) dash.setParams(up); })();
+const okDate = (el) => el && el.value && el.validity.valid && DR.parse(el.value);
+const syncDates = () => {
+  const p = dash.params(); const on = (p.cmp || 'prev') !== 'off';
+  const val = {'dr-preset': p.range || 'last30', 'dr-from': p.date_from, 'dr-to': p.date_to, 'cmp-mode': p.cmp || 'prev', 'cmp-from': p.cmp_from, 'cmp-to': p.cmp_to};
+  Object.entries(val).forEach(([id, v]) => document.querySelectorAll('#' + id).forEach((el) => { if (el !== document.activeElement && v != null) el.value = v; }));
+  document.querySelectorAll('.cmpcustom').forEach((el) => { el.hidden = p.cmp !== 'custom'; });
+  document.querySelectorAll('.cmpon').forEach((el) => { el.hidden = !on; });
+  document.querySelectorAll('.gscold').forEach((el) => { el.hidden = DR.gscOk(p.cmp_from); });
+  document.querySelectorAll('.cc').forEach((el) => el.classList.toggle('nocmp', !on));
+};
+dash.onData(syncDates);
+document.querySelectorAll('#dr-preset').forEach((el) => el.addEventListener('change', () => dash.setParams(DR.derive(dash.params(), {range: el.value}))));
+document.querySelectorAll('#cmp-mode').forEach((el) => el.addEventListener('change', () => dash.setParams(DR.derive(dash.params(), {cmp: el.value}))));
+const dateField = (id, key, other, cmp) => document.querySelectorAll('#' + id).forEach((el) => {
+  el.addEventListener('change', () => {
+    if (!okDate(el)) return;
+    const p = dash.params(); const v = el.value; const o = p[other];
+    const from = key.endsWith('from') ? v : o, to = key.endsWith('to') ? v : o;
+    if (!from || !to || from > to) return;
+    dash.setParams(DR.derive(p, cmp ? {cmp: 'custom', [key]: v} : {range: 'custom', [key]: v}));
+  });
+  el.addEventListener('blur', syncDates);
+});
+dateField('dr-from', 'date_from', 'date_to'); dateField('dr-to', 'date_to', 'date_from');
+dateField('cmp-from', 'cmp_from', 'cmp_to', true); dateField('cmp-to', 'cmp_to', 'cmp_from', true);
+dash.draw('rng', (el) => { const p = dash.params(); el.textContent = DR.label(p.date_from, p.date_to) + ' (' + DR.days(p.date_from, p.date_to) + ' days)'; });
+dash.draw('rng_s', (el) => { const p = dash.params(); el.textContent = DR.label(p.date_from, p.date_to); });
+dash.draw('rng_cmp', (el) => { const p = dash.params(); el.textContent = DR.label(p.cmp_from, p.cmp_to); });
+dash.draw('cmpname', (el) => { const m = dash.params().cmp; el.textContent = m === 'yoy' ? 'same period last year' : m === 'custom' ? 'custom dates' : 'previous period'; });
+</script>
+
+<script>
+/* ---- summary drawings ---- */
+dash.draw('t_rate', (el) => { const s = dash.data('ai_overall'); el.textContent = s.status === 'ok' ? CC.pct(s.data[0].rate) : '—'; if (s.status !== 'loading') el.classList.remove('dash-skeleton'); });
+dash.draw('t_tests', (el) => { const s = dash.data('ai_overall'); el.textContent = s.status === 'ok' ? s.data[0].tests : '—'; if (s.status !== 'loading') el.classList.remove('dash-skeleton'); });
+dash.draw('t_ready', (el) => { const s = dash.data('audit_avg'); el.textContent = s.status === 'ok' ? CC.pct(s.data) : '—'; if (s.status !== 'loading') el.classList.remove('dash-skeleton'); });
+dash.draw('t_weak', (el) => {
+  const m = dash.data('ai_matrix'); if (m.status !== 'ok') { el.textContent = '—'; return; }
+  const zero = m.data.filter((r) => r.broad === 0).map((r) => r.brand);
+  el.textContent = zero.length ? zero.join(', ') + ' never appear on broad category questions.' : 'Every brand appears on at least one broad question.';
+});
+/* run tiles: the selected period shows the latest run on or before its end date; the comparison shows the latest earlier run on or before the comparison end date */
+window.RUNS = {
+  pick(runs, to, before) { const ok = runs.filter((r) => r.date <= to && (!before || r.date < before)); return ok.length ? ok[ok.length - 1] : null; },
+  pair(src, key) {
+    const s = dash.data(src); if (s.status !== 'ok') return {status: s.status};
+    const p = dash.params(); const val = (r) => r == null ? null : key ? r.brands[key] : r.rate;
+    const runs = s.data.filter((r) => val(r) != null);
+    const cur = RUNS.pick(runs, p.date_to) || null; const prev = cur ? RUNS.pick(runs, p.cmp_to, cur.date) : null;
+    return {status: 'ok', runs, cur, prev, v: val(cur), pv: val(prev)};
+  },
+  day: (d) => DR.label(d, d).replace(/ \d{4}$/, ''),
+  num(el, src, key) { const x = RUNS.pair(src, key); if (x.status === 'loading') return; el.classList.remove('dash-skeleton');
+    el.textContent = x.status === 'ok' && x.cur ? CC.pct(x.v) : '—'; },
+  when(el, src, word) { const x = RUNS.pair(src); el.textContent = x.status !== 'ok' ? '—' : x.cur ? word[0].toUpperCase() + word.slice(1) + ' of ' + RUNS.day(x.cur.date) : 'No ' + word + ' by ' + RUNS.day(dash.params().date_to); },
+  chg(el, src, key, word) {
+    const x = RUNS.pair(src, key); el.replaceChildren();
+    if (x.status !== 'ok') { el.textContent = x.status === 'error' ? 'n/a' : '…'; return; }
+    if (!x.cur) { el.textContent = 'No ' + word + ' on or before ' + RUNS.day(dash.params().date_to); return; }
+    if (!x.prev) { const first = x.runs.length ? RUNS.day(x.runs[0].date) : RUNS.day(x.cur.date);
+      el.textContent = 'No earlier ' + word + ' by ' + RUNS.day(dash.params().cmp_to) + ' to compare · history starts ' + first; el.title = 'Each weekly run is kept, so this fills in after the next run (Mondays).'; return; }
+    const d = x.v - x.pv; const sp = document.createElement('span'); sp.className = 'dl';
+    if (Math.abs(d) < 0.005) { sp.classList.add('flat'); sp.textContent = '0 pts'; }
+    else { sp.classList.add(d > 0 ? 'up' : 'down', d > 0 ? 'good' : 'bad'); sp.textContent = (d > 0 ? '+' : '−') + Math.round(Math.abs(d) * 100) + ' pts'; }
+    el.append(sp, ' vs ' + RUNS.day(x.prev.date) + ' ' + word + ' (' + CC.pct(x.pv) + ')');
+  }
+};
+dash.draw('k_ai', (el) => RUNS.num(el, 'ai_runs'));
+dash.draw('k_ready', (el) => RUNS.num(el, 'audit_runs'));
+dash.draw('k_ai_when', (el) => RUNS.when(el, 'ai_runs', 'test'));
+dash.draw('k_ready_when', (el) => RUNS.when(el, 'audit_runs', 'crawl'));
+dash.draw('k_ai_d', (el) => RUNS.chg(el, 'ai_runs', null, 'test'));
+dash.draw('k_ready_d', (el) => RUNS.chg(el, 'audit_runs', null, 'crawl'));
+dash.draw('bk_ai_d', (el) => RUNS.chg(el, 'ai_runs', curB(), 'test'));
+dash.draw('bk_ready_d', (el) => RUNS.chg(el, 'audit_runs', curB(), 'crawl'));
+dash.draw('k_sess', (el) => { const s = dash.data('ga4_totals'); el.textContent = s.status === 'ok' ? CC.num(s.data[0].sessions) : (s.status === 'error' ? 'n/a' : '—'); if (s.status !== 'loading') el.classList.remove('dash-skeleton'); });
+dash.draw('k_bot', (el) => { const s = dash.data('ga4_totals'); el.textContent = s.status === 'ok' ? CC.num(s.data[0].bot_sessions) : (s.status === 'error' ? 'n/a' : '—'); if (s.status !== 'loading') el.classList.remove('dash-skeleton'); });
+const kD = (name, chg, prev, cur, good) => dash.draw(name, (el) => {
+  const s = dash.data('kpi_delta');
+  if (s.status !== 'ok') { el.className = 'dl'; el.textContent = s.status === 'error' ? 'n/a' : '…'; return; }
+  const r = s.data[0]; DL.set(el, r[chg], r[prev], r[cur], good);
+});
+const kP = (name, prev) => dash.draw(name, (el) => { const s = dash.data('kpi_delta'); el.textContent = s.status === 'ok' ? CC.num(s.data[0][prev]) : '—'; });
+kD('k_sess_d', 'sessions_chg', 'sessions_prev', 'sessions'); kP('k_sess_p', 'sessions_prev');
+kD('k_kev_d', 'key_events_chg', 'key_events_prev', 'key_events'); kP('k_kev_p', 'key_events_prev');
+kD('k_bot_d', 'bot_chg', 'bot_prev', 'bot', false); kP('k_bot_p', 'bot_prev');
+dash.draw('k_kev', (el) => { const s = dash.data('ga4_totals'); el.textContent = s.status === 'ok' ? CC.num(s.data[0].key_events) : (s.status === 'error' ? 'n/a' : '—'); if (s.status !== 'loading') el.classList.remove('dash-skeleton'); });
+dash.draw('k_props', (el) => { const s = dash.data('ga4_totals'); el.textContent = s.status === 'ok' ? String(s.data[0].properties) : '—'; });
+
+dash.draw('overview', (tb) => {
+  const a = dash.data('brand_ai'), t = dash.data('brand_traffic'), g = dash.data('brand_search');
+  if (a.status === 'error') return CC.msg(tb, 15, 'Could not load this table.');
+  if (a.status !== 'ok') return CC.msg(tb, 15, '—');
+  const tv = (k, f) => t.status === 'ok' ? (t.data.find((r) => r.bkey === k) || {})[f] : null;
+  const gv = (k) => g.status === 'ok' ? (g.data.find((r) => r.bkey === k) || {}).gsc_clicks : null;
+  const w = dash.data('brand_wa'); const wv = (k) => w.status === 'ok' ? (w.data.find((r) => r.bkey === k) || {}).wa_clicks : null;
+  const na = (s) => s.status === 'error' ? 'n/a' : '—';
+  tb.replaceChildren();
+  a.data.forEach((r) => {
+    const tr = tb.insertRow(); tr.dataset.key = r.bkey; tr.className = 'click'; tr.tabIndex = 0;
+    tr.onclick = () => openTab(r.bkey); tr.onkeydown = (e) => { if (e.key === 'Enter') openTab(r.bkey); };
+    const cell = (txt, n) => { const td = tr.insertCell(); if (n) td.className = 'n'; td.textContent = txt; return td; };
+    const score = (v) => { const td = tr.insertCell(); td.className = 'n'; const sp = document.createElement('span'); sp.className = 'sc ' + CC.cls(v); sp.textContent = CC.pct(v); td.appendChild(sp); };
+    cell(r.brand); score(r.ai_rate); score(r.ai_broad); score(r.ai_niche); score(r.readiness);
+    const sv = tv(r.bkey, 'sessions'), kv = tv(r.bkey, 'key_events'), cv = gv(r.bkey);
+    const dd = (f) => { const td = tr.insertCell(); if (!DR.on()) { td.className = 'n cmpcol'; return; }
+      if (f === 'gsc' && !DR.gscOk(dash.params().cmp_from)) { td.className = 'n cmpcol'; td.textContent = 'n/a'; td.title = 'Search Console keeps only 16 months of data'; return; }
+      const D = dash.data(f === 'gsc' ? 'gsc_delta' : 'brand_delta'); if (D.status !== 'ok') { td.className = 'n cmpcol'; td.textContent = D.status === 'error' ? 'n/a' : '…'; return; } const x = D.data.find((q) => q.bkey === r.bkey) || {}; DL.cell(td, x[f + '_chg'], x[f + '_prev'], {sessions: sv, key_events: kv, wa: wv(r.bkey), gsc: cv}[f]); };
+    cell(sv == null ? na(t) : CC.num(sv), 1); dd('sessions'); cell(kv == null ? na(t) : CC.num(kv), 1); dd('key_events'); const wc = wv(r.bkey); cell(wc == null ? na(w) : CC.num(wc), 1); dd('wa'); cell(cv == null ? (g.status === 'ok' ? 'Not in GSC' : na(g)) : CC.num(cv), 1); dd('gsc');
+    cell(CC.num(r.p1), 1); cell(CC.num(r.domains), 1);
+  });
+  CC.label(tb);
+});
+dash.draw('aimatrix', (tb) => CC.fill(tb, 'ai_matrix', [{f: 'brand'}, {f: 'broad', n: 1, score: 1}, {f: 'niche', n: 1, score: 1}, {f: 'chatgpt', n: 1, score: 1}, {f: 'perplexity', n: 1, score: 1}, {f: 'aio', n: 1, score: 1}, {f: 'gemini', n: 1, score: 1}, {f: 'claude', n: 1, score: 1}, {f: 'grok', n: 1, score: 1}, {f: 'google', n: 1, score: 1}, {f: 'fix'}]));
+dash.draw('enginebars', (el) => {
+  const s = dash.data('ai_engine'); el.replaceChildren();
+  if (s.status !== 'ok') { el.textContent = s.status === 'error' ? 'Could not load.' : '—'; return; }
+  const W = el.clientWidth || 320, rowH = 34, H = s.data.length * rowH + 10, left = 120, right = 48;
+  const x = d3.scaleLinear().domain([0, 1]).range([left, W - right]);
+  const svg = d3.select(el).append('svg').attr('width', W).attr('height', H).attr('role', 'img').attr('aria-label', 'Share of AI answers naming our brands, by engine');
+  const tip = d3.select(el).append('div').attr('class', 'tip').style('opacity', 0);
+  const g = svg.selectAll('g').data(s.data).join('g').attr('transform', (d, i) => `translate(0,${i * rowH + 4})`);
+  g.append('text').attr('x', 0).attr('y', 17).text((d) => d.engine).style('fill', 'var(--color-fg)').style('font-size', '12px');
+  g.append('rect').attr('x', left).attr('y', 4).attr('height', 18).attr('width', (d) => Math.max(0, x(d.rate) - left)).style('fill', dash.colors[0]).attr('rx', 3)
+    .on('pointermove', (ev, d) => { const [mx, my] = d3.pointer(ev, el); tip.style('opacity', 1).style('left', Math.min(mx + 10, W - 160) + 'px').style('top', (my - 30) + 'px').text(`${d.engine}: ${Math.round(d.rate * d.answers)} of ${d.answers} answers`); })
+    .on('pointerleave', () => tip.style('opacity', 0));
+  g.append('text').attr('x', (d) => x(d.rate) + 6).attr('y', 17).text((d) => CC.pct(d.rate)).style('fill', 'var(--color-fg)').style('font-size', '12px');
+});
+dash.draw('checktable', (tb) => CC.fill(tb, 'audit_checks', [{f: 'check'}, {f: 'pillar'}, {f: 'passing', n: 1}, {f: 'fix'}, {f: 'failing_sites'}]));
+dash.draw('othertable', (tb) => { const s = dash.data('traffic_rows'); CC.fill(tb, 'traffic_rows', [{f: 'property'}, {f: 'host'}, {f: 'sessions', n: 1, fmt: CC.num}, {f: 'engaged_rate', n: 1, fmt: CC.pct}, {f: 'key_events', n: 1, fmt: CC.num}, {f: 'wa_clicks', n: 1, fmt: CC.num}, {f: 'returning_share', n: 1, fmt: CC.pct}, {f: 'top_channel'}], s.status === 'ok' ? s.data.filter((r) => r.bkey === 'other') : null); });
+</script>
+
+<script>
+/* ---- brand tab drawings ---- */
+const bVal = (name, src, field, fmt, skel) => dash.draw(name, (el) => {
+  const s = dash.data(src); const k = curB();
+  if (s.status === 'loading') { el.replaceChildren('—'); return; }
+  if (skel) el.classList.remove('dash-skeleton');
+  const r = s.status === 'ok' ? s.data.find((d) => d.bkey === k) : null;
+  if (!r) { el.replaceChildren(s.status === 'error' ? 'n/a' : '—'); return; }
+  const sp = document.createElement('span'); sp.dataset.source = src; sp.dataset.field = field; sp.dataset.where = 'bkey=' + k; sp.textContent = fmt(r[field]);
+  el.replaceChildren(sp);
+});
+dash.draw('bname', (el) => { const b = BRANDS.find((x) => x.key === curB()); el.textContent = b ? b.name : '—'; });
+bVal('bt_rate', 'brand_ai', 'ai_rate', CC.pct);
+bVal('bt_n', 'brand_ai', 'answers', CC.num);
+bVal('bt_broad', 'brand_ai', 'ai_broad', CC.pct);
+bVal('bt_niche', 'brand_ai', 'ai_niche', CC.pct);
+bVal('bt_ready', 'brand_ai', 'readiness', CC.pct);
+dash.draw('bk_ai', (el) => RUNS.num(el, 'ai_runs', curB()));
+dash.draw('bk_ready', (el) => RUNS.num(el, 'audit_runs', curB()));
+bVal('bk_sess', 'brand_traffic', 'sessions', CC.num, 1);
+bVal('bk_props', 'brand_traffic', 'properties', CC.num);
+bVal('bk_kev', 'brand_traffic', 'key_events', CC.num, 1);
+bVal('bk_wa', 'brand_wa', 'wa_clicks', CC.num, 1);
+const bD = (name, field, curSrc, curField) => dash.draw(name, (el) => {
+  const k = curB(); const D = dash.data('brand_delta'); el.replaceChildren();
+  if (D.status !== 'ok') { el.textContent = D.status === 'error' ? 'n/a' : '…'; return; }
+  const x = D.data.find((r) => r.bkey === k); if (!x) { el.textContent = '—'; return; }
+  const c = dash.data(curSrc); const cur = c.status === 'ok' ? (c.data.find((r) => r.bkey === k) || {})[curField] : null;
+  const sp = document.createElement('span'); sp.className = 'dl'; sp.dataset.source = 'brand_delta'; sp.dataset.field = field + '_chg'; sp.dataset.where = 'bkey=' + k; DL.set(sp, x[field + '_chg'], x[field + '_prev'], cur);
+  const pv = document.createElement('span'); pv.dataset.source = 'brand_delta'; pv.dataset.field = field + '_prev'; pv.dataset.where = 'bkey=' + k; pv.textContent = CC.num(x[field + '_prev']);
+  el.append(sp, ' vs ', pv);
+});
+bD('bk_sess_d', 'sessions', 'brand_traffic', 'sessions');
+bD('bk_kev_d', 'key_events', 'brand_traffic', 'key_events');
+bD('bk_wa_d', 'wa', 'brand_wa', 'wa_clicks');
+bVal('bk_p1', 'brand_ai', 'p1', CC.num, 1);
+bVal('bk_dom', 'brand_ai', 'domains', CC.num);
+
+window.dRow = (src, key, val) => { if (!DR.on()) return null; const s = dash.data(src); return s.status === 'ok' ? (s.data.find((x) => x[key] === val) || {}) : null; };
+const dCol = (src, key, idf, f, curf, good) => ({f: f + '_chg', n: 1, good, dl: (r) => { const x = dRow(src, key, r[idf]); return x ? {v: x[f + '_chg'], prev: x[f + '_prev'], cur: r[curf]} : {v: null, prev: null, cur: null}; }});
+window.dCol = dCol;
+const forB = (src) => { const s = dash.data(src); return s.status === 'ok' ? s.data.filter((r) => r.bkey === curB()) : null; };
+dash.draw('b_engine', (tb) => CC.fill(tb, 'ai_brand_engine', [{f: 'engine'}, {f: 'broad', n: 1, score: 1}, {f: 'niche', n: 1, score: 1}, {f: 'overall', n: 1, score: 1}, {f: 'answers', n: 1, fmt: CC.num}], forB('ai_brand_engine'), (r) => encodeURIComponent(r.bkey) + ',' + encodeURIComponent(r.engine)));
+dash.draw('b_answers', (tb) => CC.fill(tb, 'ai_rows', [{f: 'tier'}, {f: 'prompt'}, {f: 'engine'}, {f: 'placement'}, {f: 'answer_summary'}, {f: 'fix'}, {f: 'cited_domains'}], forB('ai_rows'), (r) => encodeURIComponent(r.prompt) + ',' + encodeURIComponent(r.engine)));
+dash.draw('b_fixes', (tb) => CC.fill(tb, 'audit_fixes', [{f: 'priority'}, {f: 'site'}, {f: 'check'}, {f: 'fix'}], forB('audit_fixes'), (r) => encodeURIComponent(r.site) + ',' + encodeURIComponent(r.check)));
+dash.draw('b_audit', (tb) => CC.fill(tb, 'audit_scores', [{f: 'site'}, {f: 'status'}, {f: 'seo', n: 1, score: 1}, {f: 'aeo', n: 1, score: 1}, {f: 'geo', n: 1, score: 1}, {f: 'ax', n: 1, score: 1}, {f: 'commerce', n: 1, score: 1}, {f: 'overall', n: 1, score: 1}], forB('audit_scores')));
+dash.draw('b_msg', (tb) => { const s = dash.data('audit_cur'); CC.fill(tb, 'audit_cur', [{f: 'site'}, {f: 'title'}, {f: 'message'}, {f: 'ai_bots_blocked', fmt: (v) => v || 'None'}], s.status === 'ok' ? s.data.filter((r) => bkey(r.brand) === curB()) : null); });
+dash.draw('b_traffic', (tb) => CC.fill(tb, 'traffic_rows', [{f: 'property'}, {f: 'host'}, {f: 'sessions', n: 1, fmt: CC.num}, dCol('traffic_delta', 'property', 'property', 'sessions', 'sessions'), {f: 'engaged_rate', n: 1, fmt: CC.pct}, {f: 'views_per_session', n: 1, fmt: (v) => CC.dec(v, 1)}, {f: 'key_events', n: 1, fmt: CC.num}, dCol('traffic_delta', 'property', 'property', 'key_events', 'key_events'), {f: 'wa_clicks', n: 1, fmt: CC.num}, dCol('traffic_delta', 'property', 'property', 'wa', 'wa_clicks'), {f: 'short_clicks', n: 1, fmt: CC.num}, {f: 'wa_rate', n: 1, fmt: (v) => v == null ? '—' : (v * 100).toFixed(1) + '%'}, {f: 'kev_rate', n: 1, fmt: (v) => v == null ? '—' : (v * 100).toFixed(1) + '%'}, {f: 'returning_share', n: 1, fmt: CC.pct}, {f: 'top_channel'}, {f: 'fix'}], forB('traffic_rows')));
+dash.draw('b_ladder', (tb) => CC.fill(tb, 'gsc_ladder', [{f: 'site'}, {f: 'tier'}, {f: 'queries', n: 1, fmt: CC.num}, {f: 'impressions', n: 1, fmt: CC.num}, {f: 'clicks', n: 1, fmt: CC.num}, {f: 'position', n: 1, fmt: (v) => CC.dec(v, 1)}], forB('gsc_ladder'), (r) => encodeURIComponent(r.site) + ',' + encodeURIComponent(r.tier)));
+dash.draw('b_opps', (tb) => CC.fill(tb, 'gsc_opps', [{f: 'site'}, {f: 'query'}, {f: 'impressions', n: 1, fmt: CC.num}, {f: 'clicks', n: 1, fmt: CC.num}, {f: 'position', n: 1, fmt: (v) => CC.dec(v, 1)}, {f: 'action'}], forB('gsc_opps'), (r) => encodeURIComponent(r.site) + ',' + encodeURIComponent(r.query)));
+dash.draw('trendchart', (el) => {
+  const s = dash.data('ga4_trend'); el.replaceChildren();
+  if (s.status !== 'ok') { el.textContent = s.status === 'error' ? 'Could not load GA4 daily data.' : '—'; return; }
+  const data = s.data.map((d) => ({date: d3.utcParse('%Y-%m-%d')(String(d.date).slice(0, 10)) || d3.utcParse('%Y%m%d')(String(d.date)), real: d.real, bot: d.bot})).filter((d) => d.date);
+  if (!data.length) { el.textContent = 'No daily rows.'; return; }
+  const W = el.clientWidth || 600, H = 260, m = {t: 12, r: 16, b: 28, l: 52};
+  const x = d3.scaleUtc().domain(d3.extent(data, (d) => d.date)).range([m.l, W - m.r]);
+  const pc = DR.on() ? dash.data('ga4_trend_cmp') : null;
+  const prevArr = pc && pc.status === 'ok' ? pc.data.map((d) => d.real) : [];
+  data.forEach((d, i) => { d.prev = i < prevArr.length ? prevArr[i] : null; });
+  const y = d3.scaleLinear().domain([0, d3.max(data, (d) => Math.max(d.real, d.bot, d.prev || 0)) * 1.1]).nice().range([H - m.b, m.t]);
+  const svg = d3.select(el).append('svg').attr('width', W).attr('height', H).attr('role', 'img').attr('aria-label', 'ibilik.com daily sessions, real visitors versus bot channels, ' + DR.label(dash.params().date_from, dash.params().date_to));
+  svg.append('g').attr('class', 'axis').attr('transform', `translate(0,${H - m.b})`).call(d3.axisBottom(x).ticks(Math.max(2, Math.floor(W / 110))).tickFormat(d3.utcFormat('%d %b')));
+  svg.append('g').attr('class', 'axis').attr('transform', `translate(${m.l},0)`).call(d3.axisLeft(y).ticks(5).tickFormat(d3.format('.2~s')));
+  const series = [{k: 'real', label: 'Real visitors', c: dash.colors[0]}, {k: 'bot', label: 'Bot channels', c: 'var(--cds-chart-status-critical)'}];
+  series.forEach((se) => svg.append('path').datum(data).attr('fill', 'none').style('stroke', se.c).attr('stroke-width', 2).attr('d', d3.line().x((d) => x(d.date)).y((d) => y(d[se.k]))));
+  if (prevArr.length) { series.push({k: 'prev', label: 'Real · comparison', c: 'var(--cds-chart-muted)'}); svg.append('path').datum(data.filter((d) => d.prev != null)).attr('fill', 'none').style('stroke', 'var(--cds-chart-muted)').attr('stroke-width', 2).attr('stroke-dasharray', '5 4').attr('d', d3.line().x((d) => x(d.date)).y((d) => y(d.prev))); }
+  const lg = svg.append('g').attr('transform', `translate(${m.l + 8},${m.t + 4})`);
+  series.forEach((se, i) => { lg.append('rect').attr('x', i * 120).attr('y', 0).attr('width', 10).attr('height', 10).style('fill', se.c); lg.append('text').attr('x', i * 120 + 14).attr('y', 9).text(se.label).style('fill', 'var(--color-fg)').style('font-size', '11px'); });
+  const tip = d3.select(el).append('div').attr('class', 'tip').style('opacity', 0);
+  const fmt = d3.utcFormat('%d %b');
+  svg.append('rect').attr('x', m.l).attr('y', m.t).attr('width', W - m.l - m.r).attr('height', H - m.t - m.b).attr('fill', 'transparent')
+    .on('pointermove', (ev) => { const [mx] = d3.pointer(ev); const dt = x.invert(mx); const i = d3.bisector((d) => d.date).center(data, dt); const d = data[i]; tip.style('opacity', 1).style('left', Math.min(x(d.date) + 10, W - 170) + 'px').style('top', '20px').text(`${fmt(d.date)} · real ${CC.num(d.real)} · bot ${CC.num(d.bot)}` + (d.prev != null ? ` · comparison ${CC.num(d.prev)}` : '')); })
+    .on('pointerleave', () => tip.style('opacity', 0));
+});
+
+dash.draw('bmx_n', (el) => { const s = dash.data('matrix_sites'); el.textContent = s.status === 'ok' ? String(s.data.filter((r) => r.bkey === curB()).length) : '—'; });
+dash.draw('b_matrix', (tb) => {
+  const s = dash.data('matrix_sites');
+  if (s.status === 'error') return CC.msg(tb, 7, 'Could not load this table.');
+  if (s.status !== 'ok') return CC.msg(tb, 7, '—');
+  const rows = s.data.filter((r) => r.bkey === curB());
+  if (!rows.length) return CC.msg(tb, 7, 'No matrix sites for this brand yet.');
+  tb.replaceChildren();
+  rows.forEach((r) => {
+    const tr = tb.insertRow(); tr.dataset.key = encodeURIComponent(r.domain);
+    const cell = (t) => { const td = tr.insertCell(); td.textContent = t || ''; return td; };
+    cell(r.domain);
+    const td = tr.insertCell(); const a = document.createElement('a'); a.href = r.netlify_url; a.target = '_blank'; a.rel = 'noopener'; a.textContent = r.netlify_host; td.appendChild(a);
+    cell(r.ga4_property); cell(r.measurement_id); cell(r.key_event); cell(r.cta); cell(r.status);
+  });
+  CC.label(tb);
+});
+window.DM = {prio: ''};
+dash.draw('dmprio', (sel) => {
+  sel.replaceChildren(new Option('All priorities', ''), new Option('P1 only', 'P1'), new Option('P2 only', 'P2'), new Option('P3 only', 'P3')); sel.value = DM.prio;
+  sel.onchange = () => { DM.prio = sel.value; dash.draw('dmtable'); dash.draw('dmcount'); };
+});
+window.dmRows = () => { const s = dash.data('domain_matrix'); return s.status === 'ok' ? s.data.filter((r) => bkey(r.brand) === curB() && (!DM.prio || r.priority === DM.prio)) : []; };
+dash.draw('dmcount', (el) => { el.textContent = dash.data('domain_matrix').status === 'ok' ? dmRows().length : '—'; });
+dash.draw('dmtable', (tb) => CC.fill(tb, 'domain_matrix', [{f: 'priority'}, {f: 'domain'}, {f: 'tier'}, {f: 'keyword_cluster'}, {f: 'language'}, {f: 'page_type'}, {f: 'evidence'}], dash.data('domain_matrix').status === 'ok' ? dmRows() : null));
+const scoreCell = (td, v) => { const sp = document.createElement('span'); sp.className = 'sc ' + CC.cls(v); sp.textContent = CC.pct(v); td.appendChild(sp); };
+dash.draw('allsites', (tb) => { const s = dash.data('site_scorecard'); CC.fill(tb, 'site_scorecard', [{f: 'brand'}, {f: 'site'}, {f: 'sessions', n: 1, fmt: CC.num}, dCol('site_delta', 'id', 'id', 'sessions', 'sessions'), {f: 'wa_clicks', n: 1, fmt: CC.num}, dCol('site_delta', 'id', 'id', 'wa', 'wa_clicks'), {f: 'wa_rate', n: 1, fmt: (v) => v == null ? '—' : (v * 100).toFixed(1) + '%'}, {f: 'lead_share', n: 1, fmt: CC.pct}, {f: 'readiness', n: 1, score: 1}, {f: 'verdict'}], s.status === 'ok' ? s.data.slice().sort((a, b) => (b.wa_clicks || 0) - (a.wa_clicks || 0) || (b.sessions || 0) - (a.sessions || 0)) : null, (r) => encodeURIComponent(r.id)); });
+dash.draw('b_sites', (tb) => {
+  const s = dash.data('site_scorecard'), g = dash.data('gsc_by_site');
+  if (s.status === 'error') return CC.msg(tb, 16, 'Could not load this table.');
+  if (s.status !== 'ok') return CC.msg(tb, 16, '—');
+  const rows = s.data.filter((r) => r.bkey === curB());
+  if (!rows.length) return CC.msg(tb, 16, 'Nothing for this brand yet.');
+  tb.replaceChildren();
+  rows.forEach((r) => {
+    const tr = tb.insertRow(); tr.dataset.key = encodeURIComponent(r.id);
+    const cell = (txt, n) => { const td = tr.insertCell(); if (n) td.className = 'n'; td.textContent = txt; return td; };
+    const sd = (f, cur) => { const td = tr.insertCell(); const x = dRow('site_delta', 'id', r.id); if (!DR.on()) { td.className = 'n cmpcol'; return; } if (!x) { td.className = 'n cmpcol'; td.textContent = '…'; return; } DL.cell(td, x[f + '_chg'], x[f + '_prev'], cur); };
+    cell(r.rank ? String(r.rank) : '—', 1); cell(r.site); cell(r.property); cell(CC.num(r.sessions), 1); sd('sessions', r.sessions); cell(CC.pct(r.engaged_rate), 1); cell(CC.num(r.wa_clicks), 1); sd('wa', r.wa_clicks);
+    cell(r.wa_rate == null ? '—' : (r.wa_rate * 100).toFixed(1) + '%', 1); cell(CC.pct(r.lead_share), 1); cell(CC.num(r.key_events), 1); cell(CC.pct(r.returning_share), 1);
+    const gr = g.status === 'ok' ? g.data.find((x) => x.site === r.site) : null; cell(gr ? CC.num(gr.clicks) : (g.status === 'ok' ? 'Not in GSC' : (g.status === 'error' ? 'n/a' : '—')), 1);
+    const td = tr.insertCell(); td.className = 'n'; if (r.readiness == null) td.textContent = 'Not audited'; else scoreCell(td, r.readiness);
+    cell(r.verdict); cell(r.fix || '');
+  });
+  CC.label(tb);
+});
+dash.draw('b_sitebars', (el) => {
+  const s = dash.data('site_scorecard'); el.replaceChildren();
+  if (s.status !== 'ok') { el.textContent = s.status === 'error' ? 'Could not load.' : '—'; return; }
+  const data = s.data.filter((r) => r.bkey === curB() && !r.bot && r.sessions != null && !(r.matrix && !r.sessions)).sort((a, b) => (b.wa_clicks || 0) - (a.wa_clicks || 0));
+  if (!data.length) { el.textContent = 'No GA4 data for this brand yet.'; return; }
+  const W = el.clientWidth || 320, rowH = 30, H = data.length * rowH + 8, right = 70;
+  const label = (d) => d.site.length > 30 ? d.site.slice(0, 29) + '…' : d.site;
+  const svg = d3.select(el).append('svg').attr('width', W).attr('height', H).attr('role', 'img').attr('aria-label', 'WhatsApp clicks by website for this brand, ' + DR.label(dash.params().date_from, dash.params().date_to));
+  const probe = svg.append('g').selectAll('text').data(data).join('text').text(label).style('font-size', '12px');
+  const left = Math.min(W * 0.45, (d3.max(probe.nodes(), (n) => n.getComputedTextLength()) || 100) + 12); probe.remove();
+  const x = d3.scaleLinear().domain([0, d3.max(data, (d) => d.wa_clicks || 0) || 1]).range([left, W - right]);
+  const tip = d3.select(el).append('div').attr('class', 'tip').style('opacity', 0);
+  const g = svg.selectAll('g.r').data(data).join('g').attr('class', 'r').attr('transform', (d, i) => `translate(0,${i * rowH + 4})`);
+  g.append('text').attr('x', 0).attr('y', 16).text(label).style('fill', 'var(--color-fg)').style('font-size', '12px');
+  g.append('rect').attr('x', left).attr('y', 4).attr('height', 16).attr('rx', 3).attr('width', (d) => Math.max(0, x(d.wa_clicks || 0) - left)).style('fill', (d) => d.rank === 1 ? dash.colors[0] : 'var(--cds-chart-muted)')
+    .on('pointermove', (ev, d) => { const [mx, my] = d3.pointer(ev, el); tip.style('opacity', 1).style('left', Math.min(mx + 10, W - 230) + 'px').style('top', (my - 30) + 'px').text(`${d.site}: ${CC.num(d.wa_clicks)} WhatsApp clicks from ${CC.num(d.sessions)} sessions`); })
+    .on('pointerleave', () => tip.style('opacity', 0));
+  g.append('text').attr('x', (d) => x(d.wa_clicks || 0) + 6).attr('y', 16).text((d) => CC.num(d.wa_clicks || 0)).style('fill', 'var(--color-fg)').style('font-size', '12px');
+});
+</script>
+
+</body></html>

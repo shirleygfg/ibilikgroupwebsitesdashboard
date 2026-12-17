@@ -754,6 +754,8 @@ twinCalc('site_scorecard', {title: 'Website scorecard', description: 'One row pe
   });
   return rows.map(({tfix, afix, section, mfix, ...r}) => ({...r, brand: (BRANDS.find((b) => b.key === r.bkey) || {name: 'Unassigned'}).name})).sort((a, b) => a.bkey.localeCompare(b.bkey) || (a.rank || 999) - (b.rank || 999));
 }});
+window.GSC_LINKED = new Set('ibilik.com swingandpillows.com ibilik.my penang-hotels-booking.netlify.app wonderspace.asia wonderfest.my nursinghomekl.my labebeconfinementcentrejohorbahru.netlify.app biliksewa.com.my g-ballroom.netlify.app ibthotelsupplies.com labebeconfinementcentrepuchong.netlify.app biliksewakl.my labebeconfinementcentreklang.netlify.app dementiacarekl.my biliksewasubang.my sewadewan.my yuezizhongxin.my artelierballroom.com.my hemeisridamansara.com labebeconfinementcentreselayang.netlify.app hemeilifecarecentreselayang.com wonderspaces.com.my artelier-hall.netlify.app weddinghall.com.my emerald-hall.netlify.app hrdfteambuildings.com.my klangvalleyhospitalsitterservice.com labebeconfinementcentreserikembangan.netlify.app splitmetermalaysiatenantmanagement.netlify.app labebeconfinementcentrekuchailama.netlify.app weddingvenuekl.my roomforrent.com.my hemeilifecarecentershahalam.netlify.app hemeilifecarecentrejohorbahru.com dynasty-hall.netlify.app roomforrentkl.my biliksewapj.my ibilikmedianetwork.com cutisyoksyok.com budgethotelkl.my roomsos.com hemeilifecarecenterklang.netlify.app confinementcentrekl.my lillaresorts.com g-glasshouse.netlify.app'.split(' ')); /* Search Console properties the dashboard reads through Windsor.ai (17 Dec 2026) */
+window.gscLabel = (site) => GSC_LINKED.has(String(site).toLowerCase().replace(/^www\./, '')) ? 'No data yet' : 'Not linked';
 twinCalc('gsc_by_site', {title: 'Search Console clicks per website', description: 'Clicks and impressions per Search Console site for the selected dates, queries with at least 50 impressions per 30 days of the range.', inputs: ['gsc'], fn: (gsc) => [...d3.rollup(gsc, (rs) => ({clicks: d3.sum(rs, (r) => r.clicks), impressions: d3.sum(rs, (r) => r.impressions)}), (r) => String(r.account_name).toLowerCase().replace(/^sc-domain:/, '').replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/\/$/, ''))].map(([site, v]) => ({site, ...v}))});
 twinCalc('ga4_sites', {title: 'GA4 by property (bots removed)', description: 'Sessions, engagement, key events and returning share per property, tagged with its brand; for ibilik.com the AI Assistant and Unassigned channels are removed as SparkTraffic bot traffic.', inputs: ['ga4'], fn: (ga4) => {
   const BOT = new Set(['AI Assistant', 'Unassigned']);
@@ -1034,7 +1036,7 @@ dash.draw('overview', (tb) => {
     const dd = (f) => { const td = tr.insertCell(); if (!DR.on()) { td.className = 'n cmpcol'; return; }
       if (f === 'gsc' && !DR.gscOk(dash.params().cmp_from)) { td.className = 'n cmpcol'; td.textContent = 'n/a'; td.title = 'Search Console keeps only 16 months of data'; return; }
       const D = dash.data(f === 'gsc' ? 'gsc_delta' : 'brand_delta'); if (D.status !== 'ok') { td.className = 'n cmpcol'; td.textContent = D.status === 'error' ? 'n/a' : '…'; return; } const x = D.data.find((q) => q.bkey === r.bkey) || {}; DL.cell(td, x[f + '_chg'], x[f + '_prev'], {sessions: sv, key_events: kv, wa: wv(r.bkey), gsc: cv}[f]); };
-    cell(sv == null ? na(t) : CC.num(sv), 1); dd('sessions'); cell(kv == null ? na(t) : CC.num(kv), 1); dd('key_events'); const wc = wv(r.bkey); cell(wc == null ? na(w) : CC.num(wc), 1); dd('wa'); cell(cv == null ? (g.status === 'ok' ? 'Not in GSC' : na(g)) : CC.num(cv), 1); dd('gsc');
+    cell(sv == null ? na(t) : CC.num(sv), 1); dd('sessions'); cell(kv == null ? na(t) : CC.num(kv), 1); dd('key_events'); const wc = wv(r.bkey); cell(wc == null ? na(w) : CC.num(wc), 1); dd('wa'); cell(cv == null ? (g.status === 'ok' ? 'No data yet' : na(g)) : CC.num(cv), 1); dd('gsc');
     cell(CC.num(r.p1), 1); cell(CC.num(r.domains), 1);
   });
   CC.label(tb);
@@ -1174,7 +1176,7 @@ dash.draw('b_sites', (tb) => {
     const sd = (f, cur) => { const td = tr.insertCell(); const x = dRow('site_delta', 'id', r.id); if (!DR.on()) { td.className = 'n cmpcol'; return; } if (!x) { td.className = 'n cmpcol'; td.textContent = '…'; return; } DL.cell(td, x[f + '_chg'], x[f + '_prev'], cur); };
     cell(r.rank ? String(r.rank) : '—', 1); cell(r.site); cell(r.property); cell(CC.num(r.sessions), 1); sd('sessions', r.sessions); cell(CC.pct(r.engaged_rate), 1); cell(CC.num(r.wa_clicks), 1); sd('wa', r.wa_clicks);
     cell(r.wa_rate == null ? '—' : (r.wa_rate * 100).toFixed(1) + '%', 1); cell(CC.pct(r.lead_share), 1); cell(CC.num(r.key_events), 1); cell(CC.pct(r.returning_share), 1);
-    const gr = g.status === 'ok' ? g.data.find((x) => x.site === r.site) : null; cell(gr ? CC.num(gr.clicks) : (g.status === 'ok' ? 'Not in GSC' : (g.status === 'error' ? 'n/a' : '—')), 1);
+    const gr = g.status === 'ok' ? g.data.find((x) => x.site === r.site) : null; cell(gr ? CC.num(gr.clicks) : (g.status === 'ok' ? gscLabel(r.site) : (g.status === 'error' ? 'n/a' : '—')), 1);
     const td = tr.insertCell(); td.className = 'n'; if (r.readiness == null) td.textContent = 'Not audited'; else scoreCell(td, r.readiness);
     cell(r.verdict); cell(r.fix || '');
   });

@@ -65,7 +65,7 @@ html,body{margin:0;background:#fff;color:var(--color-fg)}body{padding:20px clamp
   function load(key, url, after) {
     if (cache[key]) return cache[key];
     cache[key] = {status: 'loading', data: null};
-    fetch(url + '?v=' + encodeURIComponent(M.updated), {cache: 'no-cache'}).then((r) => { if (!r.ok) throw new Error(r.status === 404 ? 'No data for these dates yet. The data refreshes every 6 hours.' : 'HTTP ' + r.status); return r.json(); })
+    fetch(url + '?v=' + encodeURIComponent(M.updated), {cache: 'no-cache'}).then((r) => { if (!r.ok && /\/gsc_\d+\.json$/.test(url) && M.gsc_start && url.split('/r/')[1].slice(0, 10) < M.gsc_start) return []; if (!r.ok) throw new Error(r.status === 404 ? 'No data for these dates yet. The data refreshes every 6 hours.' : 'HTTP ' + r.status); return r.json(); })
       .then(after).then((d) => { cache[key] = {status: 'ok', data: d}; bump(); })
       .catch((e) => { cache[key] = {status: 'error', data: null, error: String(e.message || e)}; bump(); });
     return cache[key];
@@ -707,9 +707,13 @@ twinLoader('ga4_daily', {description: 'Windsor.ai GA4 daily rows for ibilik.com,
   if (!Array.isArray(rows)) throw new Error(a && a.note ? a.note : 'Windsor returned no rows');
   return {columns: ['date','propertyName','sessionDefaultChannelGrouping','sessions','conversions'], rows: rows.map((r) => ({date: String(r.date), propertyName: r.account_name, sessionDefaultChannelGrouping: r.session_default_channel_group, sessions: +r.sessions || 0, conversions: +r.conversions || 0}))};
 }});
-twinLoader('gsc', {description: 'Windsor.ai returns rows under data; if the pull is still running it asks again with the same request until it is done.', fn: async ({answer, call, args}) => {
+twinLoader('gsc', {description: 'Windsor.ai returns rows under data; if the pull is still running it asks again with the same request until it is done. Dates older than Search Console keeps (16 months) give no rows.', fn: async ({answer, call, args}) => {
+  const EMPTY = {columns: ['account_name','query','words_in_query','clicks','impressions','position'], rows: []};
+  const OLD = /16 months/i;
   let a = answer;
-  a = await POLL(a, call, args);
+  if (a && a.error && OLD.test(JSON.stringify(a.error))) return EMPTY;
+  try { a = await POLL(a, call, args); } catch (e) { if (OLD.test(String(e && e.message || e))) return EMPTY; throw e; }
+  if (a && a.error && OLD.test(JSON.stringify(a.error))) return EMPTY;
   if (a && a.error) throw new Error(typeof a.error === 'string' ? a.error : (a.error.message || 'Windsor error'));
   if (a && a.status === 'pending') throw new Error('Search Console pull is still running on Windsor.ai — refresh in a minute');
   if (a && !a.data && a.note) throw new Error('Too many Search Console rows for one answer: pick a shorter date range');
@@ -790,7 +794,7 @@ twinCalc('site_scorecard', {title: 'Website scorecard', description: 'One row pe
   return rows.map(({tfix, afix, section, mfix, ...r}) => ({...r, brand: (BRANDS.find((b) => b.key === r.bkey) || {name: 'Unassigned'}).name})).sort((a, b) => a.bkey.localeCompare(b.bkey) || (a.rank || 999) - (b.rank || 999));
 }});
 window.GSC_LINKED = new Set('ibilik.com swingandpillows.com ibilik.my penang-hotels-booking.netlify.app wonderspace.asia wonderfest.my nursinghomekl.my labebeconfinementcentrejohorbahru.netlify.app biliksewa.com.my g-ballroom.netlify.app ibthotelsupplies.com labebeconfinementcentrepuchong.netlify.app biliksewakl.my labebeconfinementcentreklang.netlify.app dementiacarekl.my biliksewasubang.my sewadewan.my yuezizhongxin.my artelierballroom.com.my hemeisridamansara.com labebeconfinementcentreselayang.netlify.app hemeilifecarecentreselayang.com wonderspaces.com.my artelier-hall.netlify.app weddinghall.com.my emerald-hall.netlify.app hrdfteambuildings.com.my klangvalleyhospitalsitterservice.com labebeconfinementcentreserikembangan.netlify.app splitmetermalaysiatenantmanagement.netlify.app labebeconfinementcentrekuchailama.netlify.app weddingvenuekl.my roomforrent.com.my hemeilifecarecentershahalam.netlify.app hemeilifecarecentrejohorbahru.com dynasty-hall.netlify.app roomforrentkl.my biliksewapj.my ibilikmedianetwork.com cutisyoksyok.com budgethotelkl.my roomsos.com hemeilifecarecenterklang.netlify.app confinementcentrekl.my lillaresorts.com g-glasshouse.netlify.app biliksewamalaysia.my biliksewanearme.my biliksewashahalam.my biliksewapenang.my biliksewajohorbahru.my biliksewakotakinabalu.my biliksewapuchong.my biliksewaputrajaya.my biliksewacyberjaya.my hotelmurahkl.my hotelmurahmelaka.my hotelnearjonkerstreet.my familyroommelaka.my budgethotelpenang.my transithotelklia.my hotelnearbukitjalilstadium.my hotelpetalingstreet.my hotelbukitbintangmurah.my monthlyhotelkl.my colivingkl.my hoteltonightkl.my rm99hotel.my budgethotelmalaysia.my hotelmurahmalaysia.my nursinghomeselayang.my nursinghomekepong.my nursinghomecheras.my nursinghomeserikembangan.my laorenyuankl.my laorenyuankepong.my hospitalsitterkl.my yiyuanpeihu.my nursinghomecost.my elderlycaremalaysia.my nursinghomemalaysia.my confinementcentrekuchailama.my confinementkuchai.my confinementcentrepuchong.my confinementcentreserikembangan.my confinementcentrepj.my yuezizhongxinkl.my bestconfinementcentrekl.my confinementcentremalaysia.my pusatberpantang.my confinementmealkl.my yuezican.my confinementpackageprice.my rooftopweddingklang.my glasshouseweddingklang.my glasshousewedding.my weddingvenueklang.my dewankahwinklang.my weddingpackagekl.my pakejkahwinklang.my chineseweddingdinnerkl.my ballroomkl.my annualdinnervenuekl.my weddingvenuemalaysia.my eventvenuemalaysia.my retreatselangor.com.my'.split(' ')); /* Search Console properties the dashboard reads through Windsor.ai (17 Dec 2026; matrix sites read via their netlify.app address until the .my domain is linked) */
-window.gscLabel = (site) => GSC_LINKED.has(String(site).toLowerCase().replace(/^www\./, '')) ? 'No data yet' : 'Not linked';
+window.gscLabel = (site) => !DR.gscOk(dash.params().date_from) ? 'n/a' : GSC_LINKED.has(String(site).toLowerCase().replace(/^www\./, '')) ? 'No data yet' : 'Not linked';
 twinCalc('gsc_by_site', {title: 'Search Console clicks per website', description: 'Clicks and impressions per Search Console site for the selected dates, queries with at least 50 impressions per 30 days of the range.', inputs: ['gsc'], fn: (gsc) => [...d3.rollup(gsc, (rs) => ({clicks: d3.sum(rs, (r) => r.clicks), impressions: d3.sum(rs, (r) => r.impressions)}), (r) => gscSite(r.account_name))].map(([site, v]) => ({site, ...v}))});
 twinCalc('ga4_sites', {title: 'GA4 by property (bots removed)', description: 'Sessions, engagement, key events and returning share per property, tagged with its brand; for ibilik.com the AI Assistant and Unassigned channels are removed as SparkTraffic bot traffic.', inputs: ['ga4'], fn: (ga4) => {
   const BOT = new Set(['AI Assistant', 'Unassigned']);
@@ -1071,7 +1075,7 @@ dash.draw('overview', (tb) => {
     const dd = (f) => { const td = tr.insertCell(); if (!DR.on()) { td.className = 'n cmpcol'; return; }
       if (f === 'gsc' && !DR.gscOk(dash.params().cmp_from)) { td.className = 'n cmpcol'; td.textContent = 'n/a'; td.title = 'Search Console keeps only 16 months of data'; return; }
       const D = dash.data(f === 'gsc' ? 'gsc_delta' : 'brand_delta'); if (D.status !== 'ok') { td.className = 'n cmpcol'; td.textContent = D.status === 'error' ? 'n/a' : '…'; return; } const x = D.data.find((q) => q.bkey === r.bkey) || {}; DL.cell(td, x[f + '_chg'], x[f + '_prev'], {sessions: sv, key_events: kv, wa: wv(r.bkey), gsc: cv}[f]); };
-    cell(sv == null ? na(t) : CC.num(sv), 1); dd('sessions'); cell(kv == null ? na(t) : CC.num(kv), 1); dd('key_events'); const wc = wv(r.bkey); cell(wc == null ? na(w) : CC.num(wc), 1); dd('wa'); cell(cv == null ? (g.status === 'ok' ? 'No data yet' : na(g)) : CC.num(cv), 1); dd('gsc');
+    cell(sv == null ? na(t) : CC.num(sv), 1); dd('sessions'); cell(kv == null ? na(t) : CC.num(kv), 1); dd('key_events'); const wc = wv(r.bkey); cell(wc == null ? na(w) : CC.num(wc), 1); dd('wa'); cell(cv == null ? (g.status === 'ok' ? (DR.gscOk(dash.params().date_from) ? 'No data yet' : 'n/a') : na(g)) : CC.num(cv), 1); dd('gsc');
     cell(CC.num(r.p1), 1); cell(CC.num(r.domains), 1);
   });
   CC.label(tb);

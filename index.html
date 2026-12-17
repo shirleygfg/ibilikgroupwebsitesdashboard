@@ -15,6 +15,34 @@ html,body{margin:0;background:#fff;color:var(--color-fg)}body{padding:20px clamp
 .dash-skeleton{color:transparent!important;background:linear-gradient(90deg,var(--color-border-line),transparent,var(--color-border-line));background-size:200% 100%;animation:sk 1.2s infinite;border-radius:4px}
 @keyframes sk{to{background-position:-200% 0}}
 #ghbar{font:12px/1.5 "IB Montserrat",system-ui,sans-serif;color:var(--color-fg-muted);margin:0 0 12px}
+/* phone layout */
+@media (max-width:900px){
+  .cc table tr{box-sizing:border-box;max-width:100%}
+  .cc table td{white-space:normal!important;min-width:0!important;box-sizing:border-box;overflow-wrap:anywhere}
+  .cc table td>*{min-width:0}
+  .cc table td::before{overflow-wrap:normal}
+  .cc .tw,.cc .scroll{max-width:100%;overflow-x:hidden}
+  .cc .datebar .row{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:end}
+  .cc .datebar .fld{min-width:0}
+  .cc .datebar .fld select,.cc .datebar .fld input{width:100%;min-width:0;box-sizing:border-box}
+  .cc .datebar .row>.fld:first-child,.cc .datebar .row>.fld:has(#cmp-mode){grid-column:1/-1}
+  .cc .datebar .vs{display:none}
+  .cc .tabs{margin:0 -4px;padding:0 4px;position:sticky;top:0;z-index:5;background:#fff}
+  .cc .tabs button{font-size:14px;padding:10px 12px}
+}
+@media (max-width:640px){
+  .cc h1{font-size:24px;line-height:1.2}
+  .cc .tiles{grid-template-columns:1fr 1fr;gap:8px}
+  .cc .tile .num{font-size:24px}
+  .cc .tile{padding:12px}
+  .cc .cap{font-size:12.5px}
+  .cc table tr{padding:8px 12px!important}
+  .cc table td{font-size:13px}
+  .cc table td::before{flex:0 0 44%}
+  .cc svg{max-width:100%}
+  .cc table td:first-child::before{display:none}
+  .cc table td:first-child{justify-content:flex-start;text-align:left;font-size:15px;overflow-wrap:anywhere}
+}
 [hidden]{display:none!important}
 </style>
 <script>
@@ -495,8 +523,11 @@ window.BRANDS = [
   {key: 'medianet', name: 'iBilik Media Network', p1: false},
   {key: 'gfg', name: 'GFG Tower', p1: false}
 ];
+window.MATRIX_BKEY = {"biliksewamalaysia.my":"ibilik","biliksewanearme.my":"ibilik","roomforrentkl.my":"ibilik","biliksewashahalam.my":"ibilik","biliksewapenang.my":"ibilik","biliksewakl.my":"ibilik","biliksewajohorbahru.my":"ibilik","biliksewakotakinabalu.my":"ibilik","biliksewapuchong.my":"ibilik","biliksewaputrajaya.my":"ibilik","biliksewacyberjaya.my":"ibilik","budgethotelkl.my":"hotels","hotelmurahkl.my":"hotels","hotelmurahmelaka.my":"hotels","hotelnearjonkerstreet.my":"hotels","familyroommelaka.my":"hotels","budgethotelpenang.my":"hotels","transithotelklia.my":"hotels","hotelnearbukitjalilstadium.my":"hotels","hotelpetalingstreet.my":"hotels","hotelbukitbintangmurah.my":"hotels","monthlyhotelkl.my":"hotels","colivingkl.my":"hotels","hoteltonightkl.my":"hotels","rm99hotel.my":"hotels","budgethotelmalaysia.my":"hotels","hotelmurahmalaysia.my":"hotels","nursinghomeselayang.my":"hemei","nursinghomekepong.my":"hemei","nursinghomecheras.my":"hemei","nursinghomeserikembangan.my":"hemei","nursinghomekl.my":"hemei","laorenyuankl.my":"hemei","laorenyuankepong.my":"hemei","dementiacarekl.my":"hemei","hospitalsitterkl.my":"hemei","yiyuanpeihu.my":"hemei","nursinghomecost.my":"hemei","elderlycaremalaysia.my":"hemei","nursinghomemalaysia.my":"hemei","confinementcentrekuchailama.my":"labebe","confinementkuchai.my":"labebe","confinementcentrepuchong.my":"labebe","confinementcentreserikembangan.my":"labebe","confinementcentrekl.my":"labebe","confinementcentrepj.my":"labebe","yuezizhongxinkl.my":"labebe","yuezizhongxin.my":"labebe","bestconfinementcentrekl.my":"labebe","confinementcentremalaysia.my":"labebe","pusatberpantang.my":"labebe","confinementmealkl.my":"labebe","yuezican.my":"labebe","confinementpackageprice.my":"labebe","rooftopweddingklang.my":"wonderspace","glasshouseweddingklang.my":"wonderspace","glasshousewedding.my":"wonderspace","weddingvenueklang.my":"wonderspace","dewankahwinklang.my":"wonderspace","weddingvenuekl.my":"wonderspace","weddingpackagekl.my":"wonderspace","pakejkahwinklang.my":"wonderspace","chineseweddingdinnerkl.my":"wonderspace","ballroomkl.my":"wonderspace","annualdinnervenuekl.my":"wonderspace","weddingvenuemalaysia.my":"wonderspace","eventvenuemalaysia.my":"wonderspace","biliksewasubang.my":"ibilik","biliksewapj.my":"ibilik","lillaresorts.com":"lilla","roomforrent.com.my":"ibilik","biliksewa.com.my":"ibilik","weddinghall.com.my":"wonderspace","sewadewan.my":"wonderspace","retreatselangor.com.my":"lilla"}; /* matrix domain -> brand */
+window.gscSite = (name) => { let s = String(name || '').toLowerCase().replace(/^sc-domain:/, '').replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/\/$/, ''); const m = s.match(/^([a-z0-9]+)-(com-my|my|com)\.netlify\.app$/); if (m && MATRIX_BKEY[m[1] + '.' + m[2].replace('-', '.')]) s = m[1] + '.' + m[2].replace('-', '.'); return s; };
 window.bkey = (label) => {
   const s = String(label || '').toLowerCase().trim();
+  { const g = gscSite(s); if (MATRIX_BKEY[g]) return MATRIX_BKEY[g]; }
   if (/hemei|elderlyhome|klangvalleyhospital|hospital ?sitter/.test(s)) return 'hemei';
   if (/labebe|lab[ée]b[ée]|mommypavilion|nesthub/.test(s)) return 'labebe';
   if (/ibt|supplies|ibilik trading/.test(s)) return 'ibt';
@@ -754,9 +785,9 @@ twinCalc('site_scorecard', {title: 'Website scorecard', description: 'One row pe
   });
   return rows.map(({tfix, afix, section, mfix, ...r}) => ({...r, brand: (BRANDS.find((b) => b.key === r.bkey) || {name: 'Unassigned'}).name})).sort((a, b) => a.bkey.localeCompare(b.bkey) || (a.rank || 999) - (b.rank || 999));
 }});
-window.GSC_LINKED = new Set('ibilik.com swingandpillows.com ibilik.my penang-hotels-booking.netlify.app wonderspace.asia wonderfest.my nursinghomekl.my labebeconfinementcentrejohorbahru.netlify.app biliksewa.com.my g-ballroom.netlify.app ibthotelsupplies.com labebeconfinementcentrepuchong.netlify.app biliksewakl.my labebeconfinementcentreklang.netlify.app dementiacarekl.my biliksewasubang.my sewadewan.my yuezizhongxin.my artelierballroom.com.my hemeisridamansara.com labebeconfinementcentreselayang.netlify.app hemeilifecarecentreselayang.com wonderspaces.com.my artelier-hall.netlify.app weddinghall.com.my emerald-hall.netlify.app hrdfteambuildings.com.my klangvalleyhospitalsitterservice.com labebeconfinementcentreserikembangan.netlify.app splitmetermalaysiatenantmanagement.netlify.app labebeconfinementcentrekuchailama.netlify.app weddingvenuekl.my roomforrent.com.my hemeilifecarecentershahalam.netlify.app hemeilifecarecentrejohorbahru.com dynasty-hall.netlify.app roomforrentkl.my biliksewapj.my ibilikmedianetwork.com cutisyoksyok.com budgethotelkl.my roomsos.com hemeilifecarecenterklang.netlify.app confinementcentrekl.my lillaresorts.com g-glasshouse.netlify.app'.split(' ')); /* Search Console properties the dashboard reads through Windsor.ai (17 Dec 2026) */
+window.GSC_LINKED = new Set('ibilik.com swingandpillows.com ibilik.my penang-hotels-booking.netlify.app wonderspace.asia wonderfest.my nursinghomekl.my labebeconfinementcentrejohorbahru.netlify.app biliksewa.com.my g-ballroom.netlify.app ibthotelsupplies.com labebeconfinementcentrepuchong.netlify.app biliksewakl.my labebeconfinementcentreklang.netlify.app dementiacarekl.my biliksewasubang.my sewadewan.my yuezizhongxin.my artelierballroom.com.my hemeisridamansara.com labebeconfinementcentreselayang.netlify.app hemeilifecarecentreselayang.com wonderspaces.com.my artelier-hall.netlify.app weddinghall.com.my emerald-hall.netlify.app hrdfteambuildings.com.my klangvalleyhospitalsitterservice.com labebeconfinementcentreserikembangan.netlify.app splitmetermalaysiatenantmanagement.netlify.app labebeconfinementcentrekuchailama.netlify.app weddingvenuekl.my roomforrent.com.my hemeilifecarecentershahalam.netlify.app hemeilifecarecentrejohorbahru.com dynasty-hall.netlify.app roomforrentkl.my biliksewapj.my ibilikmedianetwork.com cutisyoksyok.com budgethotelkl.my roomsos.com hemeilifecarecenterklang.netlify.app confinementcentrekl.my lillaresorts.com g-glasshouse.netlify.app biliksewamalaysia.my biliksewanearme.my biliksewashahalam.my biliksewapenang.my biliksewajohorbahru.my biliksewakotakinabalu.my biliksewapuchong.my biliksewaputrajaya.my biliksewacyberjaya.my hotelmurahkl.my hotelmurahmelaka.my hotelnearjonkerstreet.my familyroommelaka.my budgethotelpenang.my transithotelklia.my hotelnearbukitjalilstadium.my hotelpetalingstreet.my hotelbukitbintangmurah.my monthlyhotelkl.my colivingkl.my hoteltonightkl.my rm99hotel.my budgethotelmalaysia.my hotelmurahmalaysia.my nursinghomeselayang.my nursinghomekepong.my nursinghomecheras.my nursinghomeserikembangan.my laorenyuankl.my laorenyuankepong.my hospitalsitterkl.my yiyuanpeihu.my nursinghomecost.my elderlycaremalaysia.my nursinghomemalaysia.my confinementcentrekuchailama.my confinementkuchai.my confinementcentrepuchong.my confinementcentreserikembangan.my confinementcentrepj.my yuezizhongxinkl.my bestconfinementcentrekl.my confinementcentremalaysia.my pusatberpantang.my confinementmealkl.my yuezican.my confinementpackageprice.my rooftopweddingklang.my glasshouseweddingklang.my glasshousewedding.my weddingvenueklang.my dewankahwinklang.my weddingpackagekl.my pakejkahwinklang.my chineseweddingdinnerkl.my ballroomkl.my annualdinnervenuekl.my weddingvenuemalaysia.my eventvenuemalaysia.my retreatselangor.com.my'.split(' ')); /* Search Console properties the dashboard reads through Windsor.ai (17 Dec 2026; matrix sites read via their netlify.app address until the .my domain is linked) */
 window.gscLabel = (site) => GSC_LINKED.has(String(site).toLowerCase().replace(/^www\./, '')) ? 'No data yet' : 'Not linked';
-twinCalc('gsc_by_site', {title: 'Search Console clicks per website', description: 'Clicks and impressions per Search Console site for the selected dates, queries with at least 50 impressions per 30 days of the range.', inputs: ['gsc'], fn: (gsc) => [...d3.rollup(gsc, (rs) => ({clicks: d3.sum(rs, (r) => r.clicks), impressions: d3.sum(rs, (r) => r.impressions)}), (r) => String(r.account_name).toLowerCase().replace(/^sc-domain:/, '').replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/\/$/, ''))].map(([site, v]) => ({site, ...v}))});
+twinCalc('gsc_by_site', {title: 'Search Console clicks per website', description: 'Clicks and impressions per Search Console site for the selected dates, queries with at least 50 impressions per 30 days of the range.', inputs: ['gsc'], fn: (gsc) => [...d3.rollup(gsc, (rs) => ({clicks: d3.sum(rs, (r) => r.clicks), impressions: d3.sum(rs, (r) => r.impressions)}), (r) => gscSite(r.account_name))].map(([site, v]) => ({site, ...v}))});
 twinCalc('ga4_sites', {title: 'GA4 by property (bots removed)', description: 'Sessions, engagement, key events and returning share per property, tagged with its brand; for ibilik.com the AI Assistant and Unassigned channels are removed as SparkTraffic bot traffic.', inputs: ['ga4'], fn: (ga4) => {
   const BOT = new Set(['AI Assistant', 'Unassigned']);
   const by = new Map();
@@ -866,12 +897,12 @@ dash.calc('ai_rows', {title: 'AI answers with fixes', description: 'Each tested 
 dash.calc('gsc_ladder', {title: 'Search ladder broad to niche', description: 'Non-branded queries grouped by length per site, tagged with its brand; position weighted by impressions.', inputs: ['gsc'], fn: (gsc) => {
   const BR = /ibilik|i bilik|iblik|swing|pillow|kingston|kingstone|lilla|lila |hemei|wonderfest|wonder fest|wonderspace|lena hall|glasshouse|dynasty|wyndham|g ballroom|artelier/i;
   const tier = (w) => w <= 2 ? 'Broad' : w === 3 ? 'Mid' : 'Niche'; const out = [];
-  d3.group(gsc.filter((r) => !BR.test(r.query)), (r) => r.account_name, (r) => tier(r.words_in_query)).forEach((byTier, site) => ['Broad','Mid','Niche'].forEach((t) => { const rs = byTier.get(t) || []; if (!rs.length) return; const imp = d3.sum(rs, (r) => r.impressions); out.push({site, bkey: bkey(site), tier: t, queries: rs.length, impressions: imp, clicks: d3.sum(rs, (r) => r.clicks), position: imp ? d3.sum(rs, (r) => r.position * r.impressions) / imp : null}); }));
+  d3.group(gsc.filter((r) => !BR.test(r.query)), (r) => gscSite(r.account_name), (r) => tier(r.words_in_query)).forEach((byTier, site) => ['Broad','Mid','Niche'].forEach((t) => { const rs = byTier.get(t) || []; if (!rs.length) return; const imp = d3.sum(rs, (r) => r.impressions); out.push({site, bkey: bkey(site), tier: t, queries: rs.length, impressions: imp, clicks: d3.sum(rs, (r) => r.clicks), position: imp ? d3.sum(rs, (r) => r.position * r.impressions) / imp : null}); }));
   return out.sort((a, b) => a.site.localeCompare(b.site));
 }});
 dash.calc('gsc_opps', {title: 'Search quick wins', description: 'Non-branded queries at average position 4 to 20, most impressions first, top 25 per brand.', inputs: ['gsc'], fn: (gsc) => {
   const BR = /ibilik|i bilik|iblik|swing|pillow|kingston|kingstone|lilla|lila |hemei|wonderfest|wonder fest|wonderspace|lena hall|glasshouse|dynasty|wyndham|g ballroom|artelier/i;
-  const rows = gsc.filter((r) => !BR.test(r.query) && r.position >= 4 && r.position <= 20).sort((a, b) => b.impressions - a.impressions).map((r) => ({site: r.account_name, bkey: bkey(r.account_name), query: r.query, impressions: r.impressions, clicks: r.clicks, position: r.position, action: r.position <= 10 ? 'On page 1 at ' + r.position.toFixed(1) + ': rewrite the title and meta description to lead with "' + r.query + '" and a price, to win more clicks.' : 'On page 2: add a section answering "' + r.query + '" (price, area, FAQ), link to it from the homepage, or cover it with a matrix domain.'}));
+  const rows = gsc.filter((r) => !BR.test(r.query) && r.position >= 4 && r.position <= 20).sort((a, b) => b.impressions - a.impressions).map((r) => ({site: gscSite(r.account_name), bkey: bkey(r.account_name), query: r.query, impressions: r.impressions, clicks: r.clicks, position: r.position, action: r.position <= 10 ? 'On page 1 at ' + r.position.toFixed(1) + ': rewrite the title and meta description to lead with "' + r.query + '" and a price, to win more clicks.' : 'On page 2: add a section answering "' + r.query + '" (price, area, FAQ), link to it from the homepage, or cover it with a matrix domain.'}));
   return [...d3.group(rows, (r) => r.bkey).values()].flatMap((rs) => rs.slice(0, 25));
 }});
 </script>

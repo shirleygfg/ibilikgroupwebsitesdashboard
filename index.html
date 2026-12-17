@@ -37,7 +37,7 @@ html,body{margin:0;background:#fff;color:var(--color-fg)}body{padding:20px clamp
   function load(key, url, after) {
     if (cache[key]) return cache[key];
     cache[key] = {status: 'loading', data: null};
-    fetch(url + '?v=' + encodeURIComponent(M.updated)).then((r) => { if (!r.ok) throw new Error(r.status === 404 ? 'No data for these dates yet. The data refreshes every 6 hours.' : 'HTTP ' + r.status); return r.json(); })
+    fetch(url + '?v=' + encodeURIComponent(M.updated), {cache: 'no-cache'}).then((r) => { if (!r.ok) throw new Error(r.status === 404 ? 'No data for these dates yet. The data refreshes every 6 hours.' : 'HTTP ' + r.status); return r.json(); })
       .then(after).then((d) => { cache[key] = {status: 'ok', data: d}; bump(); })
       .catch((e) => { cache[key] = {status: 'error', data: null, error: String(e.message || e)}; bump(); });
     return cache[key];

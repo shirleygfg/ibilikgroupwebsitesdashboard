@@ -1,0 +1,55 @@
+name: room-sites weekly
+# Every Friday 09:23 Malaysia time: re-read rooms and prices from ibilik.com, save this week's price snapshot,
+# rebuild the 13 room-rental sites, publish them to Netlify, ping IndexNow, and write the Search Console near-miss report.
+on:
+  schedule:
+    - cron: "23 1 * * 5"
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: room-sites
+  cancel-in-progress: false
+jobs:
+  weekly:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: room-sites
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: pip install requests beautifulsoup4
+      - name: Unpack site assets (and the first data copy if none is saved yet)
+        run: |
+          tar xzf seed.tar.gz out
+          if [ ! -f src/v2_rooms_latest.json ]; then tar xzf seed.tar.gz src; fi
+      - name: Re-read rooms and prices from ibilik.com
+        id: scrape
+        continue-on-error: true
+        run: python scrape.py
+      - name: Rebuild sites
+        run: python sites_v3.py
+      - name: Publish to Netlify and ping IndexNow
+        if: steps.scrape.outcome == 'success'
+        env:
+          NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+        run: python deploy.py
+      - name: Search Console near-miss report
+        continue-on-error: true
+        env:
+          WINDSOR_API_KEY: ${{ secrets.WINDSOR_API_KEY }}
+        run: python gsc_report.py
+      - name: Save data, snapshot and reports
+        if: always()
+        run: |
+          git config user.name "room-sites-weekly"
+          git config user.email "actions@users.noreply.github.com"
+          git add src
+          if [ -d reports ]; then git add reports; fi
+          git diff --cached --quiet || git commit -m "Room sites weekly refresh $(date -u +%Y-%m-%d)"
+          for i in 1 2 3; do git pull --rebase && git push && break; sleep 10; done

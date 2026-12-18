@@ -30,7 +30,8 @@ def windsor():
 
 def site_of(r):
     s = (r.get('account_name') or '') + ' ' + (r.get('page') or '')
-    return next((d for d in DOMS if d in s), None)
+    # custom domain, or the Netlify address for sites whose domain is not attached yet
+    return next((d for d in DOMS if d in s or d.replace('.', '-') + '.netlify.app' in s), None)
 
 def main():
     if not KEY: sys.exit('WINDSOR_API_KEY secret is missing.')

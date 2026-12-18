@@ -1,0 +1,162 @@
+{
+"kuala-lumpur/bukit-jalil": {
+"k": 48,
+"lo": 300,
+"med": 700,
+"n": 987,
+"p25": 600,
+"p75": 813
+},
+"kuala-lumpur/cheras": {
+"k": 48,
+"lo": 250,
+"med": 698,
+"n": 2146,
+"p25": 583,
+"p75": 795
+},
+"kuala-lumpur/kepong": {
+"k": 48,
+"lo": 300,
+"med": 795,
+"n": 694,
+"p25": 643,
+"p75": 849
+},
+"kuala-lumpur/kl-city-centre": {
+"k": 48,
+"lo": 235,
+"med": 944,
+"n": 1827,
+"p25": 816,
+"p75": 1015
+},
+"kuala-lumpur/old-klang-road": {
+"k": 48,
+"lo": 300,
+"med": 915,
+"n": 1266,
+"p25": 745,
+"p75": 1200
+},
+"kuala-lumpur/sentul": {
+"k": 48,
+"lo": 188,
+"med": 950,
+"n": 401,
+"p25": 749,
+"p75": 966
+},
+"kuala-lumpur/setapak": {
+"k": 48,
+"lo": 210,
+"med": 738,
+"n": 1607,
+"p25": 650,
+"p75": 846
+},
+"kuala-lumpur/sungai-besi": {
+"k": 48,
+"lo": 280,
+"med": 911,
+"n": 357,
+"p25": 800,
+"p75": 961
+},
+"selangor/petaling-jaya/ara-damansara": {
+"k": 48,
+"lo": 300,
+"med": 700,
+"n": 555,
+"p25": 485,
+"p75": 850
+},
+"selangor/petaling-jaya/bandar-sunway": {
+"k": 48,
+"lo": 250,
+"med": 833,
+"n": 735,
+"p25": 605,
+"p75": 1007
+},
+"selangor/petaling-jaya/bandar-utama": {
+"k": 48,
+"lo": 290,
+"med": 710,
+"n": 1234,
+"p25": 625,
+"p75": 750
+},
+"selangor/petaling-jaya/damansara-damai": {
+"k": 48,
+"lo": null,
+"med": 715,
+"n": 272,
+"p25": 550,
+"p75": 850
+},
+"selangor/petaling-jaya/damansara-perdana": {
+"k": 48,
+"lo": null,
+"med": 690,
+"n": 587,
+"p25": 473,
+"p75": 855
+},
+"selangor/petaling-jaya/kelana-jaya": {
+"k": 48,
+"lo": 169,
+"med": 715,
+"n": 307,
+"p25": 589,
+"p75": 783
+},
+"selangor/petaling-jaya/kota-damansara": {
+"k": 48,
+"lo": 200,
+"med": 660,
+"n": 758,
+"p25": 558,
+"p75": 766
+},
+"selangor/petaling-jaya/ss2": {
+"k": 48,
+"lo": 350,
+"med": 670,
+"n": 614,
+"p25": 560,
+"p75": 730
+},
+"selangor/subang-jaya/putra-heights": {
+"k": 48,
+"lo": 320,
+"med": 580,
+"n": 53,
+"p25": 550,
+"p75": 650
+},
+"selangor/subang-jaya/ss15": {
+"k": 48,
+"lo": 400,
+"med": 595,
+"n": 420,
+"p25": 538,
+"p75": 680
+},
+"selangor/subang-jaya/uep-subang-jaya": {
+"k": 48,
+"lo": null,
+"med": 652,
+"n": 341,
+"p25": 650,
+"p75": 687
+},
+"selangor/subang-jaya/usj": {
+"k": 48,
+"lo": 325,
+"med": 663,
+"n": 197,
+"p25": 578,
+"p75": 750
+}
+}

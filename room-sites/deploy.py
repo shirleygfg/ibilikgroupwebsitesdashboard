@@ -28,10 +28,14 @@ def zipdir(d):
                 p = os.path.join(base, f); z.write(p, os.path.relpath(p, d))
     return b.getvalue()
 
+def host(dom):
+    sys.path.insert(0, ROOT); import sites_v3
+    return sites_v3.SITES[dom].get('host') or dom
+
 def live(dom):
     """True when https://<domain>/ serves this site (custom domain attached), so IndexNow can verify the key file."""
     try:
-        with urllib.request.urlopen(f'https://{dom}/{KEY}.txt', timeout=30) as r:
+        with urllib.request.urlopen(f'https://{host(dom)}/{KEY}.txt', timeout=30) as r:
             return r.read().decode().strip() == KEY
     except Exception:
         return False
@@ -41,7 +45,8 @@ def indexnow(dom):
     sm = open(f'{OUT}/{dom}/sitemap.xml').read()
     import re
     urls = re.findall(r'<loc>([^<]+)</loc>', sm)
-    body = json.dumps({'host': dom, 'key': KEY, 'keyLocation': f'https://{dom}/{KEY}.txt', 'urlList': urls[:10000]}).encode()
+    h = host(dom)
+    body = json.dumps({'host': h, 'key': KEY, 'keyLocation': f'https://{h}/{KEY}.txt', 'urlList': urls[:10000]}).encode()
     req = urllib.request.Request('https://api.indexnow.org/indexnow', data=body, method='POST', headers={'Content-Type': 'application/json; charset=utf-8'})
     try:
         with urllib.request.urlopen(req, timeout=60) as r: return r.status, len(urls)

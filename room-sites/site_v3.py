@@ -208,7 +208,8 @@ CSS = open(f'{ROOT}/style_base.css').read() + r"""
 def build(cfg):
     L = T[cfg['lang']]; lang = cfg['lang']; DOM = cfg['dom']; GA = cfg['ga']; PLACE = cfg['place']; UW, UWS = cfg['uw'], cfg['uws']
     OUT = f'{ROOT}/out_v2/{DOM}'; OLD = f'{ROOT}/out/{DOM}'
-    U = lambda p: f'https://{DOM}{p}'
+    HOST = cfg.get('host') or DOM   # public address: the Netlify address until the site's own domain is attached
+    U = lambda p: f'https://{HOST}{p}'
     def utm(u):
         if 'ibilik.com' not in u: return u
         return u + ('&' if '?' in u else '?') + f'utm_source={DOM}&utm_medium=matrix_site&utm_campaign=ibilik'
@@ -292,7 +293,7 @@ def build(cfg):
         org = dict({'@context': 'https://schema.org'}, **ORG) if path in ('/', AP) else None
         nav = ''.join(f'<a href="{u}"{" aria-current=page" if active == u else ""}>{n}</a>' for n, u in NAV)
         mnav = nav + f'<a href="{FP}">{L["faq"]}</a><a href="{e(wa(where))}" data-cta="menu_whatsapp">WhatsApp</a><a href="tel:{PHONE}" data-cta="menu_phone">{L["call"]} {PHONE_TXT}</a>'
-        og = f'<meta property="og:image" content="https://{DOM}{e(img)}">' if img else ''
+        og = f'<meta property="og:image" content="https://{HOST}{e(img)}">' if img else ''
         doc = f'''<!DOCTYPE html><html lang="{L['lang']}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>{e(title)}</title><meta name="description" content="{e(desc)}"><link rel="canonical" href="{U(path)}"><meta name="robots" content="index,follow,max-image-preview:large">
 <meta property="og:type" content="website"><meta property="og:site_name" content="{e(cfg['brand'])}"><meta property="og:title" content="{e(title)}"><meta property="og:description" content="{e(desc)}"><meta property="og:url" content="{U(path)}">{og}
@@ -331,7 +332,7 @@ def build(cfg):
         return {'@context': 'https://schema.org', '@type': 'ItemList', 'name': name, 'numberOfItems': len(rs),
                 'itemListElement': [{'@type': 'ListItem', 'position': i + 1, 'item': {'@type': 'Offer', 'name': r['title'], 'url': ib_room(r['path']).split('?')[0], 'price': r['price'], 'priceCurrency': 'MYR',
                                      'priceSpecification': {'@type': 'UnitPriceSpecification', 'price': r['price'], 'priceCurrency': 'MYR', 'unitText': 'MONTH'},
-                                     'image': f'https://{DOM}/p/{r["img"]}', 'areaServed': loc(r), 'seller': {'@id': ORG['@id']}}} for i, r in enumerate(rs)]}
+                                     'image': f'https://{HOST}/p/{r["img"]}', 'areaServed': loc(r), 'seller': {'@id': ORG['@id']}}} for i, r in enumerate(rs)]}
     faq_html = lambda qs: '<div class="faq">' + ''.join(f'<details><summary>{e(q)}</summary><p>{a}</p></details>' for q, a in qs) + '</div>'
     faq_ld = lambda qs: {'@context': 'https://schema.org', '@type': 'FAQPage', 'mainEntity': [{'@type': 'Question', 'name': q, 'acceptedAnswer': {'@type': 'Answer', 'text': re.sub('<[^>]+>', '', a)}} for q, a in qs]}
     def band(h, p, url=None, where=None):

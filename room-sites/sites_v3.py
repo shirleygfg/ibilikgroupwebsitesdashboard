@@ -123,6 +123,13 @@ def build_redirect(dom, to):
     open(f'{out}/index.html', 'w').write(f'<!DOCTYPE html><html lang="ms"><head><meta charset="utf-8"><title>Dipindahkan</title><link rel="canonical" href="{to}"><meta http-equiv="refresh" content="0;url={to}"><meta name="robots" content="noindex"></head><body><p>Laman ini telah dipindahkan ke <a href="{to}">{to}</a>.</p></body></html>')
     open(f'{out}/robots.txt', 'w').write('User-agent: *\nAllow: /\n')
 
+# Sites whose own domain is not bought/attached yet are published on their Netlify address, so canonical URLs, sitemaps
+# and structured data point at an address that actually loads. Remove a domain from this set once it is attached in Netlify.
+NOT_LIVE = {'biliksewashahalam.my', 'biliksewapenang.my', 'biliksewajohorbahru.my', 'biliksewapuchong.my', 'biliksewacyberjaya.my', 'biliksewamalaysia.my', 'biliksewanearme.my'}
+for _d in NOT_LIVE:
+    if _d in SITES: SITES[_d]['host'] = _d.replace('.', '-') + '.netlify.app'
+MERGED['biliksewaputrajaya.my'] = 'https://biliksewacyberjaya-my.netlify.app/bandar/putrajaya/'
+
 if __name__ == '__main__':
     for d, to in MERGED.items():
         if not sys.argv[1:] or d in sys.argv[1:]: build_redirect(d, to); print(d, '-> redirect', to)

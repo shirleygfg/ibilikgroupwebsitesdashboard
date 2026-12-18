@@ -607,10 +607,12 @@ window.DR = {
   },
   /* the params a preset or compare choice implies; only what differs from p */
   derive(p, over) {
-    const q = {range: p.range || 'last30', cmp: p.cmp || 'prev', date_from: p.date_from, date_to: p.date_to, cmp_from: p.cmp_from, cmp_to: p.cmp_to, gsc_min: p.gsc_min, ...(over || {})};
+    const q = {range: p.range || 'last30', cmp: p.cmp || 'prev', date_from: p.date_from, date_to: p.date_to, cmp_from: p.cmp_from, cmp_to: p.cmp_to, gsc_min: p.gsc_min, gsc_from: p.gsc_from, gsc_to: p.gsc_to, gsc_cfrom: p.gsc_cfrom, gsc_cto: p.gsc_cto, ...(over || {})};
     if (q.range !== 'custom') [q.date_from, q.date_to] = DR.preset(q.range);
     const c = DR.cmp(q.date_from, q.date_to, q.cmp); if (c) [q.cmp_from, q.cmp_to] = c;
     q.gsc_min = DR.gscMin(q.date_from, q.date_to);
+    { const S = DR.gscStart(), cl = (d) => (d && d < S ? S : d);
+      q.gsc_from = cl(q.date_from); q.gsc_to = cl(q.date_to); q.gsc_cfrom = cl(q.cmp_from); q.gsc_cto = cl(q.cmp_to); }
     const out = {}; Object.keys(q).forEach((k) => { if (q[k] !== p[k]) out[k] = q[k]; }); return out;
   },
   label(a, b) {
@@ -710,6 +712,8 @@ twinLoader('ga4_daily', {description: 'Windsor.ai GA4 daily rows for ibilik.com,
 twinLoader('gsc', {description: 'Windsor.ai returns rows under data; if the pull is still running it asks again with the same request until it is done. Dates older than Search Console keeps (16 months) give no rows.', fn: async ({answer, call, args}) => {
   const EMPTY = {columns: ['account_name','query','words_in_query','clicks','impressions','position'], rows: []};
   const OLD = /16 months/i;
+  /* dates older than Search Console keeps are moved up to its first day; a range wholly before it asks for that one day and shows nothing */
+  if (args && args.date_to && args.date_to <= DR.gscStart()) return EMPTY;
   let a = answer;
   if (a && a.error && OLD.test(JSON.stringify(a.error))) return EMPTY;
   try { a = await POLL(a, call, args); } catch (e) { if (OLD.test(String(e && e.message || e))) return EMPTY; throw e; }

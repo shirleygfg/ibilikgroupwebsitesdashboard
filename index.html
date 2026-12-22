@@ -168,7 +168,10 @@ window.GHPATCH = function () {
 .cc .warnbox{border-left:3px solid var(--color-warn);padding-left:var(--cds-pad-md)}
 .cc details summary{cursor:pointer;font-weight:var(--cds-font-weight-medium)}
 .cc details li{margin:4px 0}
-.cc .scroll{max-height:520px;overflow:auto}
+.cc .scroll{overflow-x:auto}
+.cc .clamp{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;cursor:pointer}
+.cc .clamp.open{display:block;-webkit-line-clamp:unset;overflow:visible}
+.cc .morerows{display:block;margin:10px auto 0;font-family:inherit;font-size:13px;font-weight:600;color:var(--ib);background:#eaf3fa;border:1px solid #cfe1ee;border-radius:999px;padding:7px 18px;cursor:pointer}
 .cc .tabs{display:flex;gap:2px;flex-wrap:wrap;border-bottom:1px solid var(--color-border-line)}
 .cc .tabs button{font:inherit;font-size:var(--cds-font-size-body);background:none;border:0;border-bottom:2px solid transparent;margin-bottom:-1px;padding:8px 12px;color:var(--color-fg-muted);cursor:pointer}
 .cc .tabs button[aria-selected="true"]{color:var(--color-fg);border-bottom-color:var(--color-fg);font-weight:var(--cds-font-weight-medium)}
@@ -192,7 +195,7 @@ window.GHPATCH = function () {
   .cc .tabs button{white-space:nowrap;padding:10px 12px}
   .cc .card{padding:var(--cds-pad-md)}
   .cc .tile .num{font-size:var(--cds-font-size-heading)}
-  .cc .scroll{max-height:70vh}
+  .cc .scroll{max-height:none}
   .cc .tw{overflow-x:visible}
   .cc table thead{display:none}
   .cc table, .cc table tbody, .cc table tr{display:block;width:100%}
@@ -486,7 +489,7 @@ html,body{background:#fff!important;color-scheme:light}
       </div>
       <div class="card" id="b-opps-card">
         <p class="cap">Quick wins: non-branded queries at position 4–20, most impressions first, with the action for each</p>
-        <div class="tw scroll" style="max-height:420px"><table data-source="gsc_opps" data-row-key="site,query">
+        <div class="tw scroll"><table data-source="gsc_opps" data-row-key="site,query">
           <thead><tr><th data-field="site">Site</th><th data-field="query">Query</th><th class="n" data-field="impressions">Impr.</th><th class="n" data-field="clicks">Clicks</th><th class="n" data-field="position">Pos.</th><th data-field="action">Action</th></tr></thead>
           <tbody data-draw="b_opps"></tbody>
         </table></div>
@@ -1249,7 +1252,7 @@ dash.draw('b_sitebars', (el) => {
 <script>
 /* tidy tables: long text cells get room; numeric column headers align with their numbers */
 (() => {
-  let t = 0;
+  let t = 0; const OPEN = new Set();
   const tidy = () => {
     document.querySelectorAll('.cc table').forEach((tb) => {
       const rows = [...tb.tBodies].flatMap((b) => [...b.rows]);
@@ -1262,11 +1265,26 @@ dash.draw('b_sitebars', (el) => {
         body.forEach((tr) => { if (tr.dataset.det) return; const last = tr.cells[tr.cells.length - 1]; const txt = last.textContent; last.hidden = true; tr.dataset.det = '1'; tr.classList.add('hasdet');
           const d = document.createElement('tr'); d.className = 'det'; const c = document.createElement('td'); c.colSpan = tr.cells.length - 1; c.innerHTML = '<span class="dl-lab"></span>'; c.firstChild.textContent = lab + ': '; c.append(txt); d.append(c); tr.after(d); });
       }
+      /* long text: show 3 lines, click to read all */
+      rows.forEach((tr) => [...tr.cells].forEach((td) => { if (td.classList.contains('long') && td.textContent.length > 120 && !td.querySelector('.clamp')) { const d = document.createElement('div'); d.className = 'clamp'; d.title = 'Click to read all'; while (td.firstChild) d.append(td.firstChild); td.append(d); } }));
+      /* long tables: first 15 rows, then a button (no scroll box inside the page) */
+      const wrap = tb.closest('.tw'); const key = (tb.closest('[id]') || {}).id || ''; const main = rows.filter((r) => !r.classList.contains('det'));
+      let btn = wrap && wrap.nextElementSibling && wrap.nextElementSibling.classList.contains('morerows') ? wrap.nextElementSibling : null;
+      if (wrap && main.length > 15) {
+        const open = OPEN.has(key);
+        main.forEach((tr, i) => { const show = open || i < 15; const want = show ? '' : 'none'; if (tr.style.display !== want) tr.style.display = want; const n = tr.nextElementSibling; if (n && n.classList.contains('det') && n.style.display !== want) n.style.display = want; });
+        if (!btn) { btn = document.createElement('button'); btn.type = 'button'; btn.className = 'morerows'; btn.dataset.key = key; wrap.after(btn); }
+        const lab = open ? 'Show fewer rows' : 'Show all ' + main.length + ' rows'; if (btn.textContent !== lab) btn.textContent = lab;
+      } else if (btn) btn.remove();
       const ths = tb.tHead ? [...tb.tHead.rows[0].cells] : [];
       ths.forEach((th, i) => { const cs = rows.map((r) => r.cells[i]).filter((c) => c && c.colSpan === 1); if (cs.length && cs.filter((c) => c.classList.contains('n')).length > cs.length / 2) th.classList.add('n'); });
     });
   };
   const root = document.querySelector('.cc');
+  if (root) root.addEventListener('click', (ev) => {
+    const c = ev.target.closest('.clamp'); if (c) { c.classList.toggle('open'); return; }
+    const b = ev.target.closest('.morerows'); if (b) { const k = b.dataset.key; if (OPEN.has(k)) OPEN.delete(k); else OPEN.add(k); tidy(); if (!OPEN.has(k)) b.previousElementSibling.scrollIntoView({block: 'start', behavior: 'smooth'}); }
+  });
   if (root) new MutationObserver(() => { clearTimeout(t); t = setTimeout(tidy, 60); }).observe(root, {childList: true, subtree: true});
 })();
 </script>

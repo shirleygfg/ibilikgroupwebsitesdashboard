@@ -1256,7 +1256,7 @@ dash.draw('b_sitebars', (el) => {
   const tidy = () => {
     document.querySelectorAll('.cc table').forEach((tb) => {
       const rows = [...tb.tBodies].flatMap((b) => [...b.rows]);
-      rows.forEach((tr) => [...tr.cells].forEach((td) => { if (td.colSpan === 1 && !td.classList.contains('n') && !td.querySelector('.sc') && td.textContent.length > 45) { td.classList.add('long'); if (td.textContent.length > 160) td.classList.add('xl'); } }));
+      rows.forEach((tr) => [...tr.cells].forEach((td) => { if (td.colSpan === 1 && !td.classList.contains('n') && !td.querySelector('.sc') && td.textContent.length > 28) { td.classList.add('long'); if (td.textContent.length > 160) td.classList.add('xl'); } }));
       /* last column holds long advice text in most rows: show it as a full-width line under each row */
       const body = rows.filter((r) => !r.classList.contains('det') && r.cells.length > 2);
       const lastLong = body.length && body.filter((r) => r.cells[r.cells.length - 1].textContent.length > 60).length >= body.length / 2;

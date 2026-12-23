@@ -1272,6 +1272,7 @@ dash.draw('tk_top3', (el) => tkCount(el, (r) => r.status === 'Top 3'));
 dash.draw('tk_p1', (el) => tkCount(el, (r) => r.status === 'Page 1'));
 dash.draw('tk_p2', (el) => tkCount(el, (r) => r.status === 'Page 2' || r.status === 'Page 3+'));
 dash.draw('tk_none', (el) => tkCount(el, (r) => r.status === 'Not ranking'));
+window.SR_NEW = {lilla: 'lillaresorts.com (inside the wonderspaces.com.my project)', gfg: 'gfgtower.com (inside the wonderspaces.com.my project)', spacereno: 'spacereno.com and splitmeter.my (inside the ibilik.com project)', ibt: 'ibthotelsupplies.com (inside the swingandpillows.com project)', medianet: 'ibilikmedianetwork.com (inside the swingandpillows.com project)'};
 dash.draw('tkm_h', (el) => { el.textContent = TKM.label(TKM.months()[+el.dataset.i]); });
 const tkmPos = (f, dec) => ({td: (td, r) => { td.className = 'n'; const v = r[f]; const tr = r['t' + f.slice(1)];
   if (v == null) { td.textContent = tr ? '100+' : '—'; td.title = tr ? 'Outside the top 100' : (r.t1 === undefined ? 'No Search Console impressions that month' : 'Not tracked yet'); return; }
@@ -1282,9 +1283,9 @@ const tkmChg = {td: (td, r) => { td.className = 'n'; const v = r.change; const s
 const M6 = (dec) => [1, 2, 3, 4, 5, 6].map((i) => tkmPos('m' + i, dec));
 dash.draw('b_tk_monthly', (tb) => CC.fill(tb, 'target_kw_monthly', [{f: 'priority'}, {f: 'keyword'}, {f: 'tier'}, ...M6(true), tkmChg, {f: 'ranking_site'}], forB('target_kw_monthly'), (r) => encodeURIComponent(r.keyword)));
 dash.draw('b_sr_monthly', (tb) => { const rs = forB('semrush_monthly');
-  if (rs && !rs.length) return CC.msg(tb, 10, 'No Semrush Position Tracking project for this brand yet.');
+  if (rs && !rs.length) return CC.msg(tb, 10, SR_NEW[curB()] ? 'Semrush started tracking this brand on 23 Dec 2026: its positions appear with the next snapshot.' : 'No Semrush tracking for this brand yet.');
   return CC.fill(tb, 'semrush_monthly', [{f: 'keyword'}, {f: 'volume', n: 1, fmt: CC.num}, ...M6(false), tkmChg, {td: (td, r) => { const u = String(r.landing_url || ''); if (!/^https?:\/\//.test(u)) { td.textContent = '—'; return; } const a = document.createElement('a'); a.href = u; a.target = '_blank'; a.rel = 'noopener'; a.textContent = u.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, ''); td.appendChild(a); }}], rs, (r) => encodeURIComponent(r.keyword)); });
-dash.draw('sr_note', (el) => { const rs = forB('semrush_monthly'); if (!rs) { el.textContent = '—'; return; } if (!rs.length) { el.textContent = 'Semrush tracks 5 sites: ibilik.com, swingandpillows.com, wonderspaces.com.my, labebe.com.my and hemeilifecarecentreselayang.com.'; return; }
+dash.draw('sr_note', (el) => { const rs = forB('semrush_monthly'); if (!rs) { el.textContent = '—'; return; } if (!rs.length) { el.textContent = SR_NEW[curB()] ? 'Semrush tracks ' + SR_NEW[curB()] + ', with keywords tagged for this brand, since 23 Dec 2026.' : 'This brand has no Semrush tracking yet.'; return; }
   el.textContent = 'Semrush project: ' + rs[0].domain + ' · ' + rs.length + ' tracked keywords · tracked since ' + TKM.label(rs.map((r) => r.since).sort()[0]) + '. Snapshot taken by Claude; the next one replaces it.'; });
 dash.draw('b_ladder', (tb) => CC.fill(tb, 'gsc_ladder', [{f: 'site'}, {f: 'tier'}, {f: 'queries', n: 1, fmt: CC.num}, {f: 'impressions', n: 1, fmt: CC.num}, {f: 'clicks', n: 1, fmt: CC.num}, {f: 'position', n: 1, fmt: (v) => CC.dec(v, 1)}], forB('gsc_ladder'), (r) => encodeURIComponent(r.site) + ',' + encodeURIComponent(r.tier)));
 dash.draw('b_opps', (tb) => { const D = dash.data('gsc_opps_delta'); const dm = new Map(D.status === 'ok' ? D.data.map((x) => [x.site + '|' + x.query, x]) : []);

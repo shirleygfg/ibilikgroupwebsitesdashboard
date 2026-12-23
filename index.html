@@ -477,6 +477,18 @@ html,body{background:#fff!important;color-scheme:light}
     </div>
   </section>
 
+  <section id="b-targets">
+    <h2>Target keywords and their ranking</h2>
+    <p class="cap">The keywords this brand targets (from the domain matrix), with the best Google position any group website has for the dates picked above (the ranking site is named)<span class="cmpon">, and the places moved against the comparison period (▲ = moved up)</span>. Variants split by “/” count as one keyword; the best-placed variant is shown. "Not ranking" = under 50 impressions per 30 days, or not in Search Console.</p>
+    <div class="card" id="b-targets-card" data-embeddable>
+      <p class="cap" style="margin-top:0"><b data-draw="tk_top3">—</b> in the top 3 · <b data-draw="tk_p1">—</b> on page 1 · <b data-draw="tk_p2">—</b> on page 2+ · <b data-draw="tk_none">—</b> not ranking, of <b data-draw="tk_n">—</b> target keywords</p>
+      <div class="tw scroll"><table data-source="target_kw" data-row-key="keyword">
+        <thead><tr><th data-field="priority">Pri.</th><th data-field="keyword">Target keyword</th><th data-field="tier">Tier</th><th data-field="status">Status</th><th class="n" data-field="position">Pos.</th><th class="n cmpcol" data-field="position_moved" data-source="target_kw_delta">Pos. Δ</th><th class="n" data-field="impressions">Impr.</th><th class="n" data-field="clicks">Clicks</th><th data-field="ranking_site">Ranking site</th><th data-field="ranking_query">Best query</th><th data-field="target_domains">Matrix domain</th></tr></thead>
+        <tbody data-draw="b_targets"></tbody>
+      </table></div>
+    </div>
+  </section>
+
   <section id="b-search">
     <h2>Google search: broad → niche ladder</h2>
     <p class="cap">Non-branded queries for the dates picked above, at least 50 impressions per 30 days of the range. Broad = 1–2 words, Mid = 3, Niche = 4+. Position is impression-weighted. Only sites in Search Console appear.</p>
@@ -488,9 +500,9 @@ html,body{background:#fff!important;color-scheme:light}
         </table></div>
       </div>
       <div class="card" id="b-opps-card">
-        <p class="cap">Quick wins: non-branded queries at position 4–20, most impressions first, with the action for each</p>
+        <p class="cap">Quick wins: non-branded queries at position 4–20, most impressions first, with the action for each<span class="cmpon">. Δ columns compare with the comparison period; Pos. Δ is places moved (▲ = moved up)</span></p>
         <div class="tw scroll"><table data-source="gsc_opps" data-row-key="site,query">
-          <thead><tr><th data-field="site">Site</th><th data-field="query">Query</th><th class="n" data-field="impressions">Impr.</th><th class="n" data-field="clicks">Clicks</th><th class="n" data-field="position">Pos.</th><th data-field="action">Action</th></tr></thead>
+          <thead><tr><th data-field="site">Site</th><th data-field="query">Query</th><th class="n" data-field="impressions">Impr.</th><th class="n cmpcol" data-field="impressions_chg" data-source="gsc_opps_delta">Impr. Δ</th><th class="n" data-field="clicks">Clicks</th><th class="n cmpcol" data-field="clicks_chg" data-source="gsc_opps_delta">Clicks Δ</th><th class="n" data-field="position">Pos.</th><th class="n cmpcol" data-field="position_moved" data-source="gsc_opps_delta">Pos. Δ</th><th data-field="action">Action</th></tr></thead>
           <tbody data-draw="b_opps"></tbody>
         </table></div>
       </div>
@@ -662,6 +674,7 @@ window.CC = {
         const td = tr.insertCell();
         const v = c.get ? c.get(r) : r[c.f];
         if (c.n) td.className = 'n';
+        if (c.td) { c.td(td, r); return; }
         if (c.dl) { const d = c.dl(r) || {}; DL.cell(td, d.v, d.prev, d.cur, c.good); return; }
         if (c.score) { const sp = document.createElement('span'); sp.className = 'sc ' + CC.cls(v); sp.textContent = CC.pct(v); td.appendChild(sp); }
         else td.textContent = c.fmt ? c.fmt(v, r) : (v == null ? '' : String(v));
@@ -920,6 +933,36 @@ dash.calc('gsc_opps', {title: 'Search quick wins', description: 'Non-branded que
   const rows = gsc.filter((r) => !BR.test(r.query) && r.position >= 4 && r.position <= 20).sort((a, b) => b.impressions - a.impressions).map((r) => ({site: gscSite(r.account_name), bkey: bkey(r.account_name), query: r.query, impressions: r.impressions, clicks: r.clicks, position: r.position, action: r.position <= 10 ? 'On page 1 at ' + r.position.toFixed(1) + ': rewrite the title and meta description to lead with "' + r.query + '" and a price, to win more clicks.' : 'On page 2: add a section answering "' + r.query + '" (price, area, FAQ), link to it from the homepage, or cover it with a matrix domain.'}));
   return [...d3.group(rows, (r) => r.bkey).values()].flatMap((rs) => rs.slice(0, 25));
 }});
+/* target keywords per brand: from the domain matrix, ranked by the best-placed group site in Search Console (hotel pages live on ibilik.com, so any group site counts and the site is named) */
+window.TK = {
+  norm: (q) => String(q || '').toLowerCase().replace(/[()]/g, ' ').replace(/\s+/g, ' ').trim(),
+  variants(cluster) { const out = new Set(); String(cluster || '').split('/').forEach((p) => { const a = TK.norm(p); if (a) out.add(a); const b = TK.norm(String(p).replace(/\([^)]*\)/g, ' ')); if (b) out.add(b); }); const all = TK.norm(cluster); return [...out].filter((v) => v.includes(' ') || !all.includes(' ')); },
+  best(gsc, bk, vars) { let best = null; const vs = new Set(vars);
+    gsc.forEach((r) => { const q = TK.norm(r.query); if (!vs.has(q)) return; const imp = +r.impressions || 0, pos = +r.position;
+      if (!best || pos < best.position - 0.001 || (Math.abs(pos - best.position) < 0.001 && imp > best.impressions)) best = {position: pos, impressions: imp, clicks: +r.clicks || 0, site: gscSite(r.account_name), query: r.query}; });
+    return best; }
+};
+dash.calc('target_kw', {title: 'Target keywords and ranking', description: 'Each brand’s target keywords from the domain matrix (one row per keyword, variants split by “/”), with the best Google position any group website has for an exact variant (the site is named) in Search Console, and that row’s impressions and clicks.', inputs: ['domain_matrix', 'gsc'], fn: (domains, gsc) => {
+  const P = {P1: 1, P2: 2, P3: 3}, T = {Broad: 1, Mid: 2, Niche: 3};
+  const out = [];
+  d3.group(domains, (r) => bkey(r.brand), (r) => TK.norm(r.keyword_cluster)).forEach((byKw, bk) => byKw.forEach((rs) => {
+    const r0 = rs[0]; const b = TK.best(gsc, bk, TK.variants(r0.keyword_cluster)); const pri = rs.map((r) => r.priority).sort()[0];
+    const status = !b ? 'Not ranking' : b.position <= 3 ? 'Top 3' : b.position <= 10 ? 'Page 1' : b.position <= 20 ? 'Page 2' : 'Page 3+';
+    out.push({bkey: bk, priority: pri, keyword: r0.keyword_cluster, tier: r0.tier, status, position: b ? b.position : null, impressions: b ? b.impressions : null, clicks: b ? b.clicks : null, ranking_site: b ? b.site : '', ranking_query: b ? b.query : '', target_domains: [...new Set(rs.map((r) => r.domain))].join(', ')});
+  }));
+  return out.sort((a, b) => a.bkey.localeCompare(b.bkey) || (P[a.priority] || 9) - (P[b.priority] || 9) || (T[a.tier] || 9) - (T[b.tier] || 9) || (b.impressions || 0) - (a.impressions || 0));
+}});
+dash.calc('target_kw_delta', {title: 'Target keywords · change vs comparison period', description: 'For each target keyword: the best group position in the comparison dates. Places moved = comparison position − selected position, so positive means it moved up.', inputs: ['target_kw', 'domain_matrix', 'gsc_cmp'], fn: (tk, domains, prev) => {
+  const vmap = new Map(domains.map((r) => [bkey(r.brand) + '|' + r.keyword_cluster, TK.variants(r.keyword_cluster)]));
+  return tk.map((r) => { const b = TK.best(prev, r.bkey, vmap.get(r.bkey + '|' + r.keyword) || TK.variants(r.keyword));
+    return {bkey: r.bkey, keyword: r.keyword, position_prev: b ? b.position : null, position_moved: b && r.position != null ? b.position - r.position : null}; });
+}});
+dash.calc('gsc_opps_delta', {title: 'Search quick wins · change vs comparison period', description: 'For each quick-win query: impressions, clicks and average position in the comparison dates. Change = (selected − comparison) ÷ comparison; places moved = comparison position − selected position, so positive means it moved up.', inputs: ['gsc_opps', 'gsc_cmp'], fn: (opps, prev) => {
+  const m = new Map();
+  prev.forEach((r) => { const k = gscSite(r.account_name) + '|' + r.query; const x = m.get(k) || {impressions: 0, clicks: 0, wpos: 0}; const im = +r.impressions || 0; x.impressions += im; x.clicks += +r.clicks || 0; x.wpos += (+r.position || 0) * im; m.set(k, x); });
+  return opps.map((r) => { const p = m.get(r.site + '|' + r.query); const pp = p && p.impressions ? p.wpos / p.impressions : null;
+    return {site: r.site, query: r.query, impressions_prev: p ? p.impressions : 0, impressions_chg: CHG(r.impressions, p ? p.impressions : 0), clicks_prev: p ? p.clicks : 0, clicks_chg: CHG(r.clicks, p ? p.clicks : 0), position_prev: pp, position_moved: pp == null || r.position == null ? null : pp - r.position}; });
+}});
 </script>
 
 <script>
@@ -967,7 +1010,7 @@ dash.onData(() => {
   const k = curB(); const p1 = (BRANDS.find((x) => x.key === k) || {}).p1 !== false;
   document.querySelectorAll('#b-trend-card').forEach((c) => { c.hidden = k !== 'ibilik'; });
   document.querySelectorAll('#b-note').forEach((c) => { c.hidden = p1; });
-  document.querySelectorAll('#b-takeaway, #bkpi-ai, #bkpi-ready, #bkpi-dom, #b-ai, #b-audit, #b-search, #b-domains, #b-matrix').forEach((c) => { c.hidden = !p1; });
+  document.querySelectorAll('#b-takeaway, #bkpi-ai, #bkpi-ready, #bkpi-dom, #b-ai, #b-audit, #b-targets, #b-search, #b-domains, #b-matrix').forEach((c) => { c.hidden = !p1; });
 });
 </script>
 
@@ -1154,8 +1197,29 @@ dash.draw('b_fixes', (tb) => CC.fill(tb, 'audit_fixes', [{f: 'priority'}, {f: 's
 dash.draw('b_audit', (tb) => CC.fill(tb, 'audit_scores', [{f: 'site'}, {f: 'status'}, {f: 'seo', n: 1, score: 1}, {f: 'aeo', n: 1, score: 1}, {f: 'geo', n: 1, score: 1}, {f: 'ax', n: 1, score: 1}, {f: 'commerce', n: 1, score: 1}, {f: 'overall', n: 1, score: 1}], forB('audit_scores')));
 dash.draw('b_msg', (tb) => { const s = dash.data('audit_cur'); CC.fill(tb, 'audit_cur', [{f: 'site'}, {f: 'title'}, {f: 'message'}, {f: 'ai_bots_blocked', fmt: (v) => v || 'None'}], s.status === 'ok' ? s.data.filter((r) => bkey(r.brand) === curB()) : null); });
 dash.draw('b_traffic', (tb) => CC.fill(tb, 'traffic_rows', [{f: 'property'}, {f: 'host'}, {f: 'sessions', n: 1, fmt: CC.num}, dCol('traffic_delta', 'property', 'property', 'sessions', 'sessions'), {f: 'engaged_rate', n: 1, fmt: CC.pct}, {f: 'views_per_session', n: 1, fmt: (v) => CC.dec(v, 1)}, {f: 'key_events', n: 1, fmt: CC.num}, dCol('traffic_delta', 'property', 'property', 'key_events', 'key_events'), {f: 'wa_clicks', n: 1, fmt: CC.num}, dCol('traffic_delta', 'property', 'property', 'wa', 'wa_clicks'), {f: 'short_clicks', n: 1, fmt: CC.num}, {f: 'wa_rate', n: 1, fmt: (v) => v == null ? '—' : (v * 100).toFixed(1) + '%'}, {f: 'kev_rate', n: 1, fmt: (v) => v == null ? '—' : (v * 100).toFixed(1) + '%'}, {f: 'returning_share', n: 1, fmt: CC.pct}, {f: 'top_channel'}, {f: 'fix'}], forB('traffic_rows')));
+dash.draw('b_targets', (tb) => { const D = dash.data('target_kw_delta'); const dm = new Map(D.status === 'ok' ? D.data.map((x) => [x.bkey + '|' + x.keyword, x]) : []);
+  const pd = {td: (td, r) => { td.className = 'n cmpcol'; if (!DR.on()) return; if (!DR.gscOk(dash.params().cmp_from)) { td.textContent = 'n/a'; td.title = 'Search Console keeps only 16 months of data'; return; } if (D.status !== 'ok') { td.textContent = D.status === 'error' ? 'n/a' : '…'; return; }
+    const x = dm.get(r.bkey + '|' + r.keyword) || {}; const sp = document.createElement('span'); sp.className = 'dl'; const v = x.position_moved;
+    if (v == null) { sp.textContent = r.position != null && x.position_prev == null ? 'new' : (r.position == null && x.position_prev != null ? 'lost' : '—'); if (sp.textContent === 'new') sp.classList.add('up', 'good'); if (sp.textContent === 'lost') sp.classList.add('down', 'bad'); }
+    else if (Math.abs(v) < 0.05) { sp.textContent = '0'; sp.classList.add('flat'); }
+    else { sp.textContent = Math.abs(v).toFixed(1); sp.classList.add(v > 0 ? 'up' : 'down', v > 0 ? 'good' : 'bad'); }
+    if (x.position_prev != null) sp.title = 'Was ' + CC.dec(x.position_prev, 1); td.appendChild(sp); }};
+  const st = {td: (td, r) => { const sp = document.createElement('span'); sp.className = 'sc ' + ({'Top 3': 'g', 'Page 1': 'w', 'Page 2': 'b', 'Page 3+': 'b'}[r.status] || ''); sp.textContent = r.status; td.appendChild(sp); }};
+  return CC.fill(tb, 'target_kw', [{f: 'priority'}, {f: 'keyword'}, {f: 'tier'}, st, {f: 'position', n: 1, fmt: (v) => CC.dec(v, 1)}, pd, {f: 'impressions', n: 1, fmt: CC.num}, {f: 'clicks', n: 1, fmt: CC.num}, {f: 'ranking_site'}, {f: 'ranking_query'}, {f: 'target_domains'}], forB('target_kw'), (r) => encodeURIComponent(r.keyword)); });
+const tkCount = (el, f) => { const s = dash.data('target_kw'); if (s.status !== 'ok') { el.textContent = '—'; return; } const rs = s.data.filter((r) => r.bkey === curB()); el.textContent = String(f ? rs.filter(f).length : rs.length); };
+dash.draw('tk_n', (el) => tkCount(el));
+dash.draw('tk_top3', (el) => tkCount(el, (r) => r.status === 'Top 3'));
+dash.draw('tk_p1', (el) => tkCount(el, (r) => r.status === 'Page 1'));
+dash.draw('tk_p2', (el) => tkCount(el, (r) => r.status === 'Page 2' || r.status === 'Page 3+'));
+dash.draw('tk_none', (el) => tkCount(el, (r) => r.status === 'Not ranking'));
 dash.draw('b_ladder', (tb) => CC.fill(tb, 'gsc_ladder', [{f: 'site'}, {f: 'tier'}, {f: 'queries', n: 1, fmt: CC.num}, {f: 'impressions', n: 1, fmt: CC.num}, {f: 'clicks', n: 1, fmt: CC.num}, {f: 'position', n: 1, fmt: (v) => CC.dec(v, 1)}], forB('gsc_ladder'), (r) => encodeURIComponent(r.site) + ',' + encodeURIComponent(r.tier)));
-dash.draw('b_opps', (tb) => CC.fill(tb, 'gsc_opps', [{f: 'site'}, {f: 'query'}, {f: 'impressions', n: 1, fmt: CC.num}, {f: 'clicks', n: 1, fmt: CC.num}, {f: 'position', n: 1, fmt: (v) => CC.dec(v, 1)}, {f: 'action'}], forB('gsc_opps'), (r) => encodeURIComponent(r.site) + ',' + encodeURIComponent(r.query)));
+dash.draw('b_opps', (tb) => { const D = dash.data('gsc_opps_delta'); const dm = new Map(D.status === 'ok' ? D.data.map((x) => [x.site + '|' + x.query, x]) : []);
+  const od = (f) => ({td: (td, r) => { td.className = 'n cmpcol'; if (!DR.on()) return; if (!DR.gscOk(dash.params().cmp_from)) { td.textContent = 'n/a'; td.title = 'Search Console keeps only 16 months of data'; return; } if (D.status !== 'ok') { td.textContent = D.status === 'error' ? 'n/a' : '…'; return; }
+    const x = dm.get(r.site + '|' + r.query) || {}; const sp = document.createElement('span'); sp.className = 'dl';
+    if (f === 'position') { const v = x.position_moved; if (v == null) { sp.textContent = x.position_prev == null ? 'new' : '—'; } else if (Math.abs(v) < 0.05) { sp.textContent = '0'; sp.classList.add('flat'); } else { sp.textContent = Math.abs(v).toFixed(1); sp.classList.add(v > 0 ? 'up' : 'down', v > 0 ? 'good' : 'bad'); } sp.title = 'Was ' + CC.dec(x.position_prev, 1); }
+    else { DL.set(sp, x[f + '_chg'], x[f + '_prev'], r[f], true); sp.title = 'Was ' + CC.num(x[f + '_prev']); }
+    td.appendChild(sp); }});
+  return CC.fill(tb, 'gsc_opps', [{f: 'site'}, {f: 'query'}, {f: 'impressions', n: 1, fmt: CC.num}, od('impressions'), {f: 'clicks', n: 1, fmt: CC.num}, od('clicks'), {f: 'position', n: 1, fmt: (v) => CC.dec(v, 1)}, od('position'), {f: 'action'}], forB('gsc_opps'), (r) => encodeURIComponent(r.site) + ',' + encodeURIComponent(r.query)); });
 dash.draw('trendchart', (el) => {
   const s = dash.data('ga4_trend'); el.replaceChildren();
   if (s.status !== 'ok') { el.textContent = s.status === 'error' ? 'Could not load GA4 daily data.' : '—'; return; }

@@ -51,7 +51,7 @@ html,body{margin:0;background:#fff;color:var(--color-fg)}body{padding:20px clamp
 (function () {
   const get = (u) => { const x = new XMLHttpRequest(); x.open('GET', u + '?v=' + Date.now(), false); x.send(); return x.status === 200 ? JSON.parse(x.responseText) : null; };
   const M = window.GHM = get('data/manifest.json') || {presets: {}, cmp: {}, updated: 'never (add the WINDSOR_API_KEY secret and run the workflow)'};
-  const FILES = {ai_visibility: 'ai_visibility.json', site_audit: 'site_audit.json', domain_matrix: 'domain_matrix.json', matrix_sites: 'matrix_sites.json'};
+  const FILES = {ai_visibility: 'ai_visibility.json', site_audit: 'site_audit.json', domain_matrix: 'domain_matrix.json', matrix_sites: 'matrix_sites.json', semrush_rank: 'semrush_rank.json', gsc_tk_m: 'data/gsc_tk_m.json'};
   const loaders = {}, calcs = {}, draws = {}, ons = [], cache = {}, calcCache = new Map();
   let P = {brand: 'ibilik', range: 'last30', cmp: 'prev'};
   try { Object.assign(P, JSON.parse(localStorage.getItem('ghdash_params') || '{}')); } catch (e) {}
@@ -65,7 +65,7 @@ html,body{margin:0;background:#fff;color:var(--color-fg)}body{padding:20px clamp
   function load(key, url, after) {
     if (cache[key]) return cache[key];
     cache[key] = {status: 'loading', data: null};
-    fetch(url + '?v=' + encodeURIComponent(M.updated), {cache: 'no-cache'}).then((r) => { if (!r.ok && /\/gsc_\d+\.json$/.test(url) && M.gsc_start && url.split('/r/')[1].slice(0, 10) < M.gsc_start) return []; if (!r.ok) throw new Error(r.status === 404 ? 'No data for these dates yet. The data refreshes every 6 hours.' : 'HTTP ' + r.status); return r.json(); })
+    fetch(url + '?v=' + encodeURIComponent(M.updated), {cache: 'no-cache'}).then((r) => { if (!r.ok && /\/gsc(_tk|_\d+)\.json$/.test(url) && M.gsc_start && url.split('/r/')[1].slice(0, 10) < M.gsc_start) return []; if (!r.ok) throw new Error(r.status === 404 ? 'No data for these dates yet. The data refreshes every 6 hours.' : 'HTTP ' + r.status); return r.json(); })
       .then(after).then((d) => { cache[key] = {status: 'ok', data: d}; bump(); })
       .catch((e) => { cache[key] = {status: 'error', data: null, error: String(e.message || e)}; bump(); });
     return cache[key];
@@ -479,12 +479,32 @@ html,body{background:#fff!important;color-scheme:light}
 
   <section id="b-targets">
     <h2>Target keywords and their ranking</h2>
-    <p class="cap">The keywords this brand targets (from the domain matrix), with the best Google position any group website has for the dates picked above (the ranking site is named)<span class="cmpon">, and the places moved against the comparison period (▲ = moved up)</span>. Variants split by “/” count as one keyword; the best-placed variant is shown. "Not ranking" = under 50 impressions per 30 days, or not in Search Console.</p>
+    <p class="cap">The keywords this brand targets (from the domain matrix), with the best Google position any group website has for the dates picked above (the ranking site is named)<span class="cmpon">, and the places moved against the comparison period (▲ = moved up)</span>. Variants split by “/” count as one keyword; the best-placed variant is shown. "Not ranking" = no Search Console impressions at all for an exact variant in these dates, or the site that would rank is not connected to Search Console yet.</p>
     <div class="card" id="b-targets-card" data-embeddable>
       <p class="cap" style="margin-top:0"><b data-draw="tk_top3">—</b> in the top 3 · <b data-draw="tk_p1">—</b> on page 1 · <b data-draw="tk_p2">—</b> on page 2+ · <b data-draw="tk_none">—</b> not ranking, of <b data-draw="tk_n">—</b> target keywords</p>
       <div class="tw scroll"><table data-source="target_kw" data-row-key="keyword">
         <thead><tr><th data-field="priority">Pri.</th><th data-field="keyword">Target keyword</th><th data-field="tier">Tier</th><th data-field="status">Status</th><th class="n" data-field="position">Pos.</th><th class="n cmpcol" data-field="position_moved" data-source="target_kw_delta">Pos. Δ</th><th class="n" data-field="impressions">Impr.</th><th class="n" data-field="clicks">Clicks</th><th data-field="ranking_site">Ranking site</th><th data-field="ranking_query">Best query</th><th data-field="target_domains">Matrix domain</th></tr></thead>
         <tbody data-draw="b_targets"></tbody>
+      </table></div>
+    </div>
+  </section>
+
+  <section id="b-monthly">
+    <h2>Monthly ranking per keyword</h2>
+    <p class="cap">Google position month by month for the last 6 months (this month so far on the right). <b>Search Console</b>: the best average position any group website had for the brand’s target keywords, any number of impressions; “—” = no impressions that month. <b>Semrush</b>: the keywords tracked in the brand’s Semrush Position Tracking project (Google desktop, Malaysia), the last reading of each month; “100+” = outside the top 100, “—” = not tracked yet. Change = first month shown with a position − latest month (▲ = moved up).</p>
+    <div class="card" id="b-monthly-gsc" data-embeddable>
+      <div class="lab">Search Console · target keywords</div>
+      <div class="tw scroll"><table data-source="target_kw_monthly" data-row-key="keyword">
+        <thead><tr><th data-field="priority">Pri.</th><th data-field="keyword">Target keyword</th><th data-field="tier">Tier</th><th class="n" data-field="m1" data-draw="tkm_h" data-i="0">—</th><th class="n" data-field="m2" data-draw="tkm_h" data-i="1">—</th><th class="n" data-field="m3" data-draw="tkm_h" data-i="2">—</th><th class="n" data-field="m4" data-draw="tkm_h" data-i="3">—</th><th class="n" data-field="m5" data-draw="tkm_h" data-i="4">—</th><th class="n" data-field="m6" data-draw="tkm_h" data-i="5">—</th><th class="n" data-field="change">Change</th><th data-field="ranking_site">Latest ranking site</th></tr></thead>
+        <tbody data-draw="b_tk_monthly"></tbody>
+      </table></div>
+    </div>
+    <div class="card" id="b-monthly-sr" data-embeddable style="margin-top:var(--cds-gap-lg)">
+      <div class="lab">Semrush · tracked keywords</div>
+      <p class="cap" data-draw="sr_note">—</p>
+      <div class="tw scroll"><table data-source="semrush_monthly" data-row-key="keyword">
+        <thead><tr><th data-field="keyword">Keyword</th><th class="n" data-field="volume">Volume</th><th class="n" data-field="m1" data-draw="tkm_h" data-i="0">—</th><th class="n" data-field="m2" data-draw="tkm_h" data-i="1">—</th><th class="n" data-field="m3" data-draw="tkm_h" data-i="2">—</th><th class="n" data-field="m4" data-draw="tkm_h" data-i="3">—</th><th class="n" data-field="m5" data-draw="tkm_h" data-i="4">—</th><th class="n" data-field="m6" data-draw="tkm_h" data-i="5">—</th><th class="n" data-field="change">Change</th><th data-field="landing_url">Ranking page</th></tr></thead>
+        <tbody data-draw="b_sr_monthly"></tbody>
       </table></div>
     </div>
   </section>
@@ -725,7 +745,7 @@ twinLoader('ga4_daily', {description: 'Windsor.ai GA4 daily rows for ibilik.com,
   if (!Array.isArray(rows)) throw new Error(a && a.note ? a.note : 'Windsor returned no rows');
   return {columns: ['date','propertyName','sessionDefaultChannelGrouping','sessions','conversions'], rows: rows.map((r) => ({date: String(r.date), propertyName: r.account_name, sessionDefaultChannelGrouping: r.session_default_channel_group, sessions: +r.sessions || 0, conversions: +r.conversions || 0}))};
 }});
-twinLoader('gsc', {description: 'Windsor.ai returns rows under data; if the pull is still running it asks again with the same request until it is done. Dates older than Search Console keeps (16 months) give no rows.', fn: async ({answer, call, args}) => {
+window.GSC_LOADER = {description: 'Windsor.ai returns rows under data; if the pull is still running it asks again with the same request until it is done. Dates older than Search Console keeps (16 months) give no rows.', fn: async ({answer, call, args}) => {
   const EMPTY = {columns: ['account_name','query','words_in_query','clicks','impressions','position'], rows: []};
   const OLD = /16 months/i;
   /* dates older than Search Console keeps are moved up to its first day; a range wholly before it asks for that one day and shows nothing */
@@ -740,6 +760,16 @@ twinLoader('gsc', {description: 'Windsor.ai returns rows under data; if the pull
   const rows = (a && a.data) || [];
   if (!Array.isArray(rows)) throw new Error(a && a.note ? a.note : 'Windsor returned no rows');
   return {columns: ['account_name','query','words_in_query','clicks','impressions','position'], rows: rows.map((r) => ({account_name: r.account_name, query: r.query, words_in_query: +r.words_in_query, clicks: +r.clicks, impressions: +r.impressions, position: +r.position}))};
+}};
+twinLoader('gsc', GSC_LOADER);
+twinLoader('gsc_tk', {...GSC_LOADER, description: 'Target keywords only, no impression minimum. ' + GSC_LOADER.description});
+dash.loader('gsc_tk_m', {description: 'Windsor.ai Search Console rows by month; asks again while the pull is running.', fn: async ({answer, call, args}) => {
+  let a = await POLL(answer, call, args);
+  if (a && a.error) throw new Error(typeof a.error === 'string' ? a.error : (a.error.message || 'Windsor error'));
+  if (a && a.status === 'pending') throw new Error('Search Console pull is still running on Windsor.ai — refresh in a minute');
+  const rows = (a && a.data) || [];
+  if (!Array.isArray(rows)) throw new Error(a && a.note ? a.note : 'Windsor returned no rows');
+  return {columns: ['account_name','query','year_month','clicks','impressions','position'], rows: rows.map((r) => ({account_name: r.account_name, query: r.query, year_month: String(r.year_month), clicks: +r.clicks, impressions: +r.impressions, position: +r.position}))};
 }});
 
 twinLoader('ga4_clicks', {description: 'Windsor.ai GA4 click and WhatsApp events by property, event name and link domain; asks again while the pull is running.', fn: async ({answer, call, args}) => {
@@ -942,7 +972,7 @@ window.TK = {
       if (!best || pos < best.position - 0.001 || (Math.abs(pos - best.position) < 0.001 && imp > best.impressions)) best = {position: pos, impressions: imp, clicks: +r.clicks || 0, site: gscSite(r.account_name), query: r.query}; });
     return best; }
 };
-dash.calc('target_kw', {title: 'Target keywords and ranking', description: 'Each brand’s target keywords from the domain matrix (one row per keyword, variants split by “/”), with the best Google position any group website has for an exact variant (the site is named) in Search Console, and that row’s impressions and clicks.', inputs: ['domain_matrix', 'gsc'], fn: (domains, gsc) => {
+dash.calc('target_kw', {title: 'Target keywords and ranking', description: 'Each brand’s target keywords from the domain matrix (one row per keyword, variants split by “/”), with the best Google position any group website has for an exact variant (the site is named) in Search Console, any number of impressions, and that row’s impressions and clicks.', inputs: ['domain_matrix', 'gsc_tk'], fn: (domains, gsc) => {
   const P = {P1: 1, P2: 2, P3: 3}, T = {Broad: 1, Mid: 2, Niche: 3};
   const out = [];
   d3.group(domains, (r) => bkey(r.brand), (r) => TK.norm(r.keyword_cluster)).forEach((byKw, bk) => byKw.forEach((rs) => {
@@ -952,10 +982,40 @@ dash.calc('target_kw', {title: 'Target keywords and ranking', description: 'Each
   }));
   return out.sort((a, b) => a.bkey.localeCompare(b.bkey) || (P[a.priority] || 9) - (P[b.priority] || 9) || (T[a.tier] || 9) - (T[b.tier] || 9) || (b.impressions || 0) - (a.impressions || 0));
 }});
-dash.calc('target_kw_delta', {title: 'Target keywords · change vs comparison period', description: 'For each target keyword: the best group position in the comparison dates. Places moved = comparison position − selected position, so positive means it moved up.', inputs: ['target_kw', 'domain_matrix', 'gsc_cmp'], fn: (tk, domains, prev) => {
+dash.calc('target_kw_delta', {title: 'Target keywords · change vs comparison period', description: 'For each target keyword: the best group position in the comparison dates. Places moved = comparison position − selected position, so positive means it moved up.', inputs: ['target_kw', 'domain_matrix', 'gsc_tk_cmp'], fn: (tk, domains, prev) => {
   const vmap = new Map(domains.map((r) => [bkey(r.brand) + '|' + r.keyword_cluster, TK.variants(r.keyword_cluster)]));
   return tk.map((r) => { const b = TK.best(prev, r.bkey, vmap.get(r.bkey + '|' + r.keyword) || TK.variants(r.keyword));
     return {bkey: r.bkey, keyword: r.keyword, position_prev: b ? b.position : null, position_moved: b && r.position != null ? b.position - r.position : null}; });
+}});
+window.TKM = {
+  months() { const d = new Date(Date.now() + 8 * 3600e3); const out = []; for (let i = 5; i >= 0; i--) { const x = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - i, 1)); out.push(x.getUTCFullYear() + '-' + String(x.getUTCMonth() + 1).padStart(2, '0')); } return out; },
+  ym(v) { const m = String(v || '').match(/^(\d{4})\D+(\d{1,2})/); return m ? m[1] + '-' + m[2].padStart(2, '0') : ''; },
+  label(ym) { const [y, m] = String(ym).split('-'); return ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][+m - 1] + ' ' + y.slice(2); }
+};
+dash.calc('target_kw_monthly', {title: 'Target keywords · best position by month', description: 'For each target keyword and each of the last 6 calendar months (this one so far): the best average Google position any group website had in Search Console for an exact variant, any number of impressions. Change = first month shown with a position − latest month, so positive means it moved up.', inputs: ['domain_matrix', 'gsc_tk_m'], fn: (domains, gm) => {
+  const months = TKM.months(); const byM = d3.group(gm, (r) => TKM.ym(r.year_month));
+  const P = {P1: 1, P2: 2, P3: 3}, T = {Broad: 1, Mid: 2, Niche: 3}; const out = [];
+  d3.group(domains, (r) => bkey(r.brand), (r) => TK.norm(r.keyword_cluster)).forEach((byKw, bk) => byKw.forEach((rs) => {
+    const r0 = rs[0]; const vars = TK.variants(r0.keyword_cluster);
+    const o = {bkey: bk, priority: rs.map((r) => r.priority).sort()[0], keyword: r0.keyword_cluster, tier: r0.tier, ranking_site: '', impressions: 0};
+    let first = null;
+    months.forEach((ym, i) => { const b = TK.best(byM.get(ym) || [], bk, vars); o['m' + (i + 1)] = b ? b.position : null; if (b) { if (first == null) first = b.position; o.ranking_site = b.site; o.impressions += b.impressions; } });
+    o.change = first != null && o.m6 != null ? first - o.m6 : null;
+    out.push(o);
+  }));
+  return out.sort((a, b) => a.bkey.localeCompare(b.bkey) || (P[a.priority] || 9) - (P[b.priority] || 9) || (T[a.tier] || 9) - (T[b.tier] || 9) || b.impressions - a.impressions);
+}});
+dash.calc('semrush_monthly', {title: 'Semrush tracked keywords · position by month', description: 'For each keyword in the brand’s Semrush Position Tracking project and each of the last 6 calendar months: the last position Semrush read that month (empty = outside the top 100, or not tracked yet). Change = first month shown with a position − latest month, so positive means it moved up.', inputs: ['semrush_rank'], fn: (rows) => {
+  const months = TKM.months(); const out = [];
+  d3.group(rows, (r) => r.brand, (r) => r.keyword).forEach((byKw, bk) => byKw.forEach((rs) => {
+    const srt = rs.slice().sort((a, b) => String(a.month).localeCompare(String(b.month))); const last = srt[srt.length - 1];
+    const mm = new Map(rs.map((r) => [r.month, r])); const o = {bkey: bk, keyword: last.keyword, volume: +last.volume || 0, domain: last.domain, landing_url: last.landing_url || '', since: String(srt[0].month)};
+    let first = null;
+    months.forEach((ym, i) => { const x = mm.get(ym); const v = x && x.position != null ? +x.position : null; o['m' + (i + 1)] = v; o['t' + (i + 1)] = x ? 1 : 0; if (v != null && first == null) first = v; });
+    o.change = first != null && o.m6 != null ? first - o.m6 : null;
+    out.push(o);
+  }));
+  return out.sort((a, b) => a.bkey.localeCompare(b.bkey) || b.volume - a.volume || a.keyword.localeCompare(b.keyword));
 }});
 dash.calc('gsc_opps_delta', {title: 'Search quick wins · change vs comparison period', description: 'For each quick-win query: impressions, clicks and average position in the comparison dates. Change = (selected − comparison) ÷ comparison; places moved = comparison position − selected position, so positive means it moved up.', inputs: ['gsc_opps', 'gsc_cmp'], fn: (opps, prev) => {
   const m = new Map();
@@ -1010,7 +1070,7 @@ dash.onData(() => {
   const k = curB(); const p1 = (BRANDS.find((x) => x.key === k) || {}).p1 !== false;
   document.querySelectorAll('#b-trend-card').forEach((c) => { c.hidden = k !== 'ibilik'; });
   document.querySelectorAll('#b-note').forEach((c) => { c.hidden = p1; });
-  document.querySelectorAll('#b-takeaway, #bkpi-ai, #bkpi-ready, #bkpi-dom, #b-ai, #b-audit, #b-targets, #b-search, #b-domains, #b-matrix').forEach((c) => { c.hidden = !p1; });
+  document.querySelectorAll('#b-takeaway, #bkpi-ai, #bkpi-ready, #bkpi-dom, #b-ai, #b-audit, #b-targets, #b-monthly, #b-search, #b-domains, #b-matrix').forEach((c) => { c.hidden = !p1; });
 });
 </script>
 
@@ -1212,6 +1272,20 @@ dash.draw('tk_top3', (el) => tkCount(el, (r) => r.status === 'Top 3'));
 dash.draw('tk_p1', (el) => tkCount(el, (r) => r.status === 'Page 1'));
 dash.draw('tk_p2', (el) => tkCount(el, (r) => r.status === 'Page 2' || r.status === 'Page 3+'));
 dash.draw('tk_none', (el) => tkCount(el, (r) => r.status === 'Not ranking'));
+dash.draw('tkm_h', (el) => { el.textContent = TKM.label(TKM.months()[+el.dataset.i]); });
+const tkmPos = (f, dec) => ({td: (td, r) => { td.className = 'n'; const v = r[f]; const tr = r['t' + f.slice(1)];
+  if (v == null) { td.textContent = tr ? '100+' : '—'; td.title = tr ? 'Outside the top 100' : (r.t1 === undefined ? 'No Search Console impressions that month' : 'Not tracked yet'); return; }
+  const sp = document.createElement('span'); sp.className = 'sc ' + (v <= 3 ? 'g' : v <= 10 ? 'w' : 'b'); sp.textContent = dec ? CC.dec(v, 1) : String(Math.round(v)); td.appendChild(sp); }});
+const tkmChg = {td: (td, r) => { td.className = 'n'; const v = r.change; const sp = document.createElement('span'); sp.className = 'dl';
+  if (v == null) sp.textContent = '—'; else if (Math.abs(v) < 0.05) { sp.textContent = '0'; sp.classList.add('flat'); } else { sp.textContent = Math.abs(v).toFixed(1); sp.classList.add(v > 0 ? 'up' : 'down', v > 0 ? 'good' : 'bad'); }
+  td.appendChild(sp); }};
+const M6 = (dec) => [1, 2, 3, 4, 5, 6].map((i) => tkmPos('m' + i, dec));
+dash.draw('b_tk_monthly', (tb) => CC.fill(tb, 'target_kw_monthly', [{f: 'priority'}, {f: 'keyword'}, {f: 'tier'}, ...M6(true), tkmChg, {f: 'ranking_site'}], forB('target_kw_monthly'), (r) => encodeURIComponent(r.keyword)));
+dash.draw('b_sr_monthly', (tb) => { const rs = forB('semrush_monthly');
+  if (rs && !rs.length) return CC.msg(tb, 10, 'No Semrush Position Tracking project for this brand yet.');
+  return CC.fill(tb, 'semrush_monthly', [{f: 'keyword'}, {f: 'volume', n: 1, fmt: CC.num}, ...M6(false), tkmChg, {td: (td, r) => { const u = String(r.landing_url || ''); if (!/^https?:\/\//.test(u)) { td.textContent = '—'; return; } const a = document.createElement('a'); a.href = u; a.target = '_blank'; a.rel = 'noopener'; a.textContent = u.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, ''); td.appendChild(a); }}], rs, (r) => encodeURIComponent(r.keyword)); });
+dash.draw('sr_note', (el) => { const rs = forB('semrush_monthly'); if (!rs) { el.textContent = '—'; return; } if (!rs.length) { el.textContent = 'Semrush tracks 5 sites: ibilik.com, swingandpillows.com, wonderspaces.com.my, labebe.com.my and hemeilifecarecentreselayang.com.'; return; }
+  el.textContent = 'Semrush project: ' + rs[0].domain + ' · ' + rs.length + ' tracked keywords · tracked since ' + TKM.label(rs.map((r) => r.since).sort()[0]) + '. Snapshot taken by Claude; the next one replaces it.'; });
 dash.draw('b_ladder', (tb) => CC.fill(tb, 'gsc_ladder', [{f: 'site'}, {f: 'tier'}, {f: 'queries', n: 1, fmt: CC.num}, {f: 'impressions', n: 1, fmt: CC.num}, {f: 'clicks', n: 1, fmt: CC.num}, {f: 'position', n: 1, fmt: (v) => CC.dec(v, 1)}], forB('gsc_ladder'), (r) => encodeURIComponent(r.site) + ',' + encodeURIComponent(r.tier)));
 dash.draw('b_opps', (tb) => { const D = dash.data('gsc_opps_delta'); const dm = new Map(D.status === 'ok' ? D.data.map((x) => [x.site + '|' + x.query, x]) : []);
   const od = (f) => ({td: (td, r) => { td.className = 'n cmpcol'; if (!DR.on()) return; if (!DR.gscOk(dash.params().cmp_from)) { td.textContent = 'n/a'; td.title = 'Search Console keeps only 16 months of data'; return; } if (D.status !== 'ok') { td.textContent = D.status === 'error' ? 'n/a' : '…'; return; }

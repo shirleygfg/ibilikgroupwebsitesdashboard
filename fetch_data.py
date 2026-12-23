@@ -3,7 +3,7 @@ Needs the repository secret WINDSOR_API_KEY. Writes data/manifest.json and data/
 Date presets match the dashboard: yesterday, last 7/28/30/90 days, this month, last month, this year,
 last 12 months, last year and the year before (Malaysia time),
 each with a previous-period and a same-period-last-year comparison."""
-import json, os, sys, time, datetime as dt, urllib.parse, urllib.request, shutil
+import json, os, re, sys, time, datetime as dt, urllib.parse, urllib.request, shutil
 from concurrent.futures import ThreadPoolExecutor
 
 KEY = os.environ.get('WINDSOR_API_KEY', '').strip()
@@ -46,12 +46,36 @@ SRC = {
                 [["event_name", "eq", "click"], "or", ["event_name", "contains", "hatsapp"], "or", ["event_name", "contains", "click_wa"]], None),
  'ga4_daily': ('googleanalytics4', ['date', 'account_name', 'session_default_channel_group', 'sessions', 'conversions'], None, '515378263'),
  'gsc': ('searchconsole', ['account_name', 'query', 'words_in_query', 'clicks', 'impressions', 'position'], 'GSC', None),
+ # the brands' target keywords only (exact variants from domain_matrix.json), no impression minimum
+ 'gsc_tk': ('searchconsole', ['account_name', 'query', 'words_in_query', 'clicks', 'impressions', 'position'], 'TK', None),
 }
+SPLIT = {'gsc_tk'}  # pulled in chunks of keywords so the request stays short
 
-def windsor(src, a, b, mn=None):
-    conn, fields, flt, acc = SRC[src]
-    q = {'api_key': KEY, 'date_from': iso(a), 'date_to': iso(b), 'fields': ','.join(fields)}
-    if flt == 'GSC': flt = [["impressions", "gte", mn]]
+def _norm(q): return re.sub(r'\s+', ' ', re.sub(r'[()]', ' ', str(q or '').lower())).strip()
+def _variants(cluster):
+    out = []
+    for p in str(cluster or '').split('/'):
+        for v in (_norm(p), _norm(re.sub(r'\([^)]*\)', ' ', p))):
+            if v and v not in out: out.append(v)
+    allv = _norm(cluster)
+    return [v for v in out if ' ' in v or ' ' not in allv]
+TKV = []
+for r in json.load(open('domain_matrix.json', encoding='utf-8')):
+    for v in _variants(r.get('keyword_cluster')):
+        if v not in TKV: TKV.append(v)
+TK_CHUNKS = [TKV[i:i + 80] for i in range(0, len(TKV), 80)]
+
+
+def windsor(src, a, b, mn=None, fields=None):
+    if src in SPLIT and mn != 'chunk':
+        rows = []
+        for ch in TK_CHUNKS: rows += windsor_q(src, a, b, [["query", "in", json.dumps(ch, ensure_ascii=False)]], fields)
+        return rows
+    return windsor_q(src, a, b, [["impressions", "gte", mn]] if SRC[src][2] == 'GSC' else SRC[src][2], fields)
+
+def windsor_q(src, a, b, flt, fields=None):
+    conn, f0, _, acc = SRC[src]
+    q = {'api_key': KEY, 'date_from': iso(a), 'date_to': iso(b), 'fields': ','.join(fields or f0)}
     if flt: q['filter'] = json.dumps(flt)
     if acc: q['select_accounts'] = acc
     url = f'https://connectors.windsor.ai/{conn}?' + urllib.parse.urlencode(q)
@@ -74,7 +98,7 @@ for k in PRESETS:
     man['presets'][k] = [iso(a), iso(b)]; man['cmp'][k] = {}
     for rng in [(a, b)] + [cmp(a, b, m) for m in ('prev', 'yoy')]:
         for s in SRC:
-            if s == 'gsc' and rng[0] < GSC_START: continue
+            if s.startswith('gsc') and rng[0] < GSC_START: continue
             f = f'data/r/{iso(rng[0])}_{iso(rng[1])}/' + (f'gsc_{mn}.json' if s == 'gsc' else f'{s}.json')
             jobs[f] = (s, rng[0], rng[1], mn)
     for m in ('prev', 'yoy'):
@@ -98,6 +122,13 @@ with ThreadPoolExecutor(3) as ex:
     for f, msg, err in ex.map(safe, jobs.items()):
         failed += err is not None
         print(f, msg, flush=True)
+# target keywords by month, last ~200 days (the page shows the latest 6 calendar months)
+try:
+    t = time.time(); m_rows = windsor('gsc_tk', max(GSC_START, TODAY - dt.timedelta(days=199)), TODAY, None, ['account_name', 'query', 'year_month', 'clicks', 'impressions', 'position'])
+    json.dump(m_rows, open('data/gsc_tk_m.json', 'w'), separators=(',', ':'), ensure_ascii=False)
+    print('data/gsc_tk_m.json', len(m_rows), f'rows in {time.time() - t:.0f}s', flush=True)
+except Exception as e:
+    failed += 1; print('data/gsc_tk_m.json FAILED', str(e).replace(KEY, '***')[:200], flush=True)
 man['failed'] = failed
 # drop ranges no preset uses any more
 keep = {os.path.dirname(f) for f in jobs}

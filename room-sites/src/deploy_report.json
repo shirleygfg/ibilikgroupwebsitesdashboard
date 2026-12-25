@@ -1,6 +1,5 @@
 {
- "deployed": [],
- "skipped": [
+ "deployed": [
   "biliksewashahalam.my",
   "biliksewapenang.my",
   "biliksewajohorbahru.my",
@@ -15,5 +14,59 @@
   "biliksewa.com.my",
   "roomforrent.com.my"
  ],
- "indexnow": {}
+ "skipped": [],
+ "indexnow": {
+  "biliksewashahalam.my": [
+   202,
+   23
+  ],
+  "biliksewapenang.my": [
+   202,
+   22
+  ],
+  "biliksewajohorbahru.my": [
+   202,
+   23
+  ],
+  "biliksewapuchong.my": [
+   202,
+   23
+  ],
+  "biliksewakl.my": [
+   202,
+   22
+  ],
+  "biliksewapj.my": [
+   202,
+   23
+  ],
+  "biliksewasubang.my": [
+   202,
+   23
+  ],
+  "roomforrentkl.my": [
+   202,
+   23
+  ],
+  "biliksewacyberjaya.my": [
+   202,
+   21
+  ],
+  "biliksewamalaysia.my": [
+   202,
+   27
+  ],
+  "biliksewanearme.my": [
+   202,
+   27
+  ],
+  "biliksewa.com.my": [
+   202,
+   28
+  ],
+  "roomforrent.com.my": [
+   202,
+   27
+  ]
+ }
 }

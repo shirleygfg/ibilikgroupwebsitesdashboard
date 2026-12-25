@@ -1,11 +1,28 @@
 {
- "generated": "2026-12-18",
+ "generated": "2026-12-25",
  "range": [
-  "2026-11-18",
-  "2026-12-15"
+  "2026-11-25",
+  "2026-12-22"
  ],
- "sites_with_data": [],
- "totals": {},
+ "sites_with_data": [
+  "biliksewa.com.my",
+  "roomforrent.com.my",
+  "roomforrentkl.my"
+ ],
+ "totals": {
+  "biliksewa.com.my": {
+   "clicks": 1.0,
+   "impressions": 43.0
+  },
+  "roomforrent.com.my": {
+   "clicks": 0,
+   "impressions": 236.0
+  },
+  "roomforrentkl.my": {
+   "clicks": 0,
+   "impressions": 103.0
+  }
+ },
  "sites_without_data": [
   "biliksewashahalam.my",
   "biliksewapenang.my",
@@ -14,12 +31,18 @@
   "biliksewakl.my",
   "biliksewapj.my",
   "biliksewasubang.my",
-  "roomforrentkl.my",
   "biliksewacyberjaya.my",
   "biliksewamalaysia.my",
-  "biliksewanearme.my",
-  "biliksewa.com.my",
-  "roomforrent.com.my"
+  "biliksewanearme.my"
  ],
- "near_miss": []
+ "near_miss": [
+  {
+   "site": "roomforrentkl.my",
+   "page": "https://roomforrentkl.my/",
+   "query": "ibilik kl",
+   "clicks": 0,
+   "impressions": 12,
+   "position": 6.3
+  }
+ ]
 }

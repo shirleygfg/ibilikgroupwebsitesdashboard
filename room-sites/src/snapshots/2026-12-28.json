@@ -1,0 +1,570 @@
+{
+"johor/johor-bahru": {
+"k": 48,
+"lo": 280,
+"med": 864,
+"n": 1208,
+"p25": 806,
+"p75": 1000
+},
+"johor/johor-bahru/bukit-indah": {
+"k": 48,
+"lo": 300,
+"med": 700,
+"n": 56,
+"p25": 500,
+"p75": 750
+},
+"johor/johor-bahru/ciq": {
+"k": 48,
+"lo": 400,
+"med": 826,
+"n": 114,
+"p25": 656,
+"p75": 1363
+},
+"johor/johor-bahru/danga-bay": {
+"k": 47,
+"lo": 400,
+"med": 1000,
+"n": 47,
+"p25": 850,
+"p75": 1100
+},
+"johor/johor-bahru/gelang-patah": {
+"k": 41,
+"lo": 400,
+"med": 700,
+"n": 41,
+"p25": 550,
+"p75": 850
+},
+"johor/johor-bahru/jalan-jim-quee": {
+"k": 44,
+"lo": 606,
+"med": 826,
+"n": 44,
+"p25": 776,
+"p75": 876
+},
+"johor/johor-bahru/kulai": {
+"k": 23,
+"lo": 300,
+"med": 500,
+"n": 23,
+"p25": 450,
+"p75": 750
+},
+"johor/johor-bahru/skudai": {
+"k": 41,
+"lo": 300,
+"med": 520,
+"n": 41,
+"p25": 450,
+"p75": 700
+},
+"johor/johor-bahru/taman-abad": {
+"k": 48,
+"lo": 650,
+"med": 892,
+"n": 62,
+"p25": 864,
+"p75": 934
+},
+"kuala-lumpur": {
+"k": 48,
+"lo": 180,
+"med": 916,
+"n": 10744,
+"p25": 849,
+"p75": 969
+},
+"kuala-lumpur/bukit-jalil": {
+"k": 48,
+"lo": 300,
+"med": 650,
+"n": 749,
+"p25": 590,
+"p75": 880
+},
+"kuala-lumpur/cheras": {
+"k": 48,
+"lo": 250,
+"med": 730,
+"n": 1832,
+"p25": 590,
+"p75": 893
+},
+"kuala-lumpur/kepong": {
+"k": 48,
+"lo": 300,
+"med": 795,
+"n": 545,
+"p25": 750,
+"p75": 849
+},
+"kuala-lumpur/kl-city-centre": {
+"k": 48,
+"lo": 235,
+"med": 961,
+"n": 1699,
+"p25": 857,
+"p75": 1035
+},
+"kuala-lumpur/old-klang-road": {
+"k": 48,
+"lo": 300,
+"med": 3000,
+"n": 965,
+"p25": 1000,
+"p75": 3200
+},
+"kuala-lumpur/sentul": {
+"k": 48,
+"lo": 188,
+"med": 936,
+"n": 342,
+"p25": 700,
+"p75": 966
+},
+"kuala-lumpur/setapak": {
+"k": 48,
+"lo": 210,
+"med": 738,
+"n": 1351,
+"p25": 688,
+"p75": 850
+},
+"kuala-lumpur/sungai-besi": {
+"k": 48,
+"lo": 350,
+"med": 915,
+"n": 290,
+"p25": 857,
+"p75": 961
+},
+"melaka": {
+"k": 48,
+"lo": 150,
+"med": 700,
+"n": 412,
+"p25": 650,
+"p75": 800
+},
+"penang": {
+"k": 48,
+"lo": 240,
+"med": 580,
+"n": 1663,
+"p25": 500,
+"p75": 700
+},
+"penang/bayan-baru": {
+"k": 48,
+"lo": 350,
+"med": 680,
+"n": 104,
+"p25": 600,
+"p75": 805
+},
+"penang/bayan-lepas": {
+"k": 48,
+"lo": 350,
+"med": 650,
+"n": 207,
+"p25": 600,
+"p75": 800
+},
+"penang/jelutong": {
+"k": 48,
+"lo": 250,
+"med": 550,
+"n": 82,
+"p25": 500,
+"p75": 700
+},
+"penang/relau": {
+"k": 48,
+"lo": 300,
+"med": 630,
+"n": 59,
+"p25": 500,
+"p75": 750
+},
+"penang/seberang-perai": {
+"k": 48,
+"lo": 240,
+"med": 600,
+"n": 456,
+"p25": 500,
+"p75": 650
+},
+"penang/simpang-ampat": {
+"k": 48,
+"lo": 400,
+"med": 800,
+"n": 146,
+"p25": 650,
+"p75": 900
+},
+"penang/sungai-ara": {
+"k": 48,
+"lo": 400,
+"med": 700,
+"n": 126,
+"p25": 650,
+"p75": 800
+},
+"penang/tanjung-bungah": {
+"k": 48,
+"lo": 300,
+"med": 700,
+"n": 79,
+"p25": 680,
+"p75": 700
+},
+"sabah/kota-kinabalu": {
+"k": 48,
+"lo": 400,
+"med": 700,
+"n": 88,
+"p25": 570,
+"p75": 770
+},
+"selangor/bangi": {
+"k": 48,
+"lo": 220,
+"med": 600,
+"n": 141,
+"p25": 390,
+"p75": 700
+},
+"selangor/cyberjaya": {
+"k": 48,
+"lo": 250,
+"med": 700,
+"n": 236,
+"p25": 550,
+"p75": 750
+},
+"selangor/kajang": {
+"k": 48,
+"lo": 200,
+"med": 582,
+"n": 387,
+"p25": 540,
+"p75": 800
+},
+"selangor/klang": {
+"k": 48,
+"lo": 120,
+"med": 650,
+"n": 320,
+"p25": 560,
+"p75": 700
+},
+"selangor/petaling-jaya": {
+"k": 48,
+"lo": 150,
+"med": 610,
+"n": 6051,
+"p25": 570,
+"p75": 720
+},
+"selangor/petaling-jaya/ara-damansara": {
+"k": 48,
+"lo": 350,
+"med": 700,
+"n": 468,
+"p25": 550,
+"p75": 800
+},
+"selangor/petaling-jaya/bandar-sunway": {
+"k": 48,
+"lo": 250,
+"med": 650,
+"n": 639,
+"p25": 560,
+"p75": 750
+},
+"selangor/petaling-jaya/bandar-utama": {
+"k": 48,
+"lo": 300,
+"med": 600,
+"n": 1041,
+"p25": 550,
+"p75": 720
+},
+"selangor/petaling-jaya/damansara-damai": {
+"k": 48,
+"lo": null,
+"med": 700,
+"n": 217,
+"p25": 600,
+"p75": 850
+},
+"selangor/petaling-jaya/damansara-perdana": {
+"k": 48,
+"lo": null,
+"med": 700,
+"n": 426,
+"p25": 420,
+"p75": 839
+},
+"selangor/petaling-jaya/kelana-jaya": {
+"k": 48,
+"lo": 169,
+"med": 700,
+"n": 284,
+"p25": 650,
+"p75": 780
+},
+"selangor/petaling-jaya/kota-damansara": {
+"k": 48,
+"lo": 350,
+"med": 710,
+"n": 636,
+"p25": 590,
+"p75": 800
+},
+"selangor/petaling-jaya/ss2": {
+"k": 48,
+"lo": 350,
+"med": 640,
+"n": 676,
+"p25": 550,
+"p75": 700
+},
+"selangor/puchong": {
+"k": 48,
+"lo": 230,
+"med": 570,
+"n": 1320,
+"p25": 540,
+"p75": 650
+},
+"selangor/puchong/bandar-bukit-puchong": {
+"k": 23,
+"lo": null,
+"med": 600,
+"n": 23,
+"p25": 450,
+"p75": 700
+},
+"selangor/puchong/bandar-kinrara": {
+"k": 36,
+"lo": 350,
+"med": 650,
+"n": 36,
+"p25": 530,
+"p75": 780
+},
+"selangor/puchong/bandar-puchong-jaya": {
+"k": 48,
+"lo": null,
+"med": 580,
+"n": 367,
+"p25": 520,
+"p75": 699
+},
+"selangor/puchong/bandar-puchong-utama": {
+"k": 26,
+"lo": null,
+"med": 700,
+"n": 26,
+"p25": 610,
+"p75": 800
+},
+"selangor/puchong/bandar-puteri-puchong": {
+"k": 48,
+"lo": null,
+"med": 550,
+"n": 109,
+"p25": 530,
+"p75": 610
+},
+"selangor/puchong/bandar-saujana-putra": {
+"k": 36,
+"lo": null,
+"med": 680,
+"n": 36,
+"p25": 550,
+"p75": 750
+},
+"selangor/puchong/pusat-bandar-puchong": {
+"k": 48,
+"lo": null,
+"med": 600,
+"n": 82,
+"p25": 520,
+"p75": 660
+},
+"selangor/puchong/taman-wawasan-puchong": {
+"k": 48,
+"lo": null,
+"med": 550,
+"n": 52,
+"p25": 480,
+"p75": 600
+},
+"selangor/putrajaya": {
+"k": 25,
+"lo": 320,
+"med": 550,
+"n": 25,
+"p25": 390,
+"p75": 690
+},
+"selangor/seri-kembangan": {
+"k": 48,
+"lo": 250,
+"med": 750,
+"n": 663,
+"p25": 648,
+"p75": 800
+},
+"selangor/shah-alam": {
+"k": 48,
+"lo": 240,
+"med": 630,
+"n": 1836,
+"p25": 590,
+"p75": 750
+},
+"selangor/shah-alam/alam-impian": {
+"k": 17,
+"lo": 420,
+"med": 666,
+"n": 17,
+"p25": 530,
+"p75": 760
+},
+"selangor/shah-alam/bukit-rimau": {
+"k": 41,
+"lo": 480,
+"med": 600,
+"n": 41,
+"p25": 558,
+"p75": 700
+},
+"selangor/shah-alam/i-city": {
+"k": 48,
+"lo": 664,
+"med": 1100,
+"n": 54,
+"p25": 900,
+"p75": 1300
+},
+"selangor/shah-alam/kota-kemuning-shah-alam-121": {
+"k": 48,
+"lo": 400,
+"med": 630,
+"n": 68,
+"p25": 530,
+"p75": 700
+},
+"selangor/shah-alam/section-13": {
+"k": 27,
+"lo": 600,
+"med": 700,
+"n": 27,
+"p25": 600,
+"p75": 850
+},
+"selangor/shah-alam/setia-alam": {
+"k": 48,
+"lo": 330,
+"med": 630,
+"n": 505,
+"p25": 550,
+"p75": 680
+},
+"selangor/shah-alam/subang": {
+"k": 48,
+"lo": 250,
+"med": 600,
+"n": 98,
+"p25": 499,
+"p75": 691
+},
+"selangor/shah-alam/subang-bestari": {
+"k": 48,
+"lo": 350,
+"med": 500,
+"n": 103,
+"p25": 450,
+"p75": 650
+},
+"selangor/subang-jaya": {
+"k": 48,
+"lo": 260,
+"med": 680,
+"n": 1276,
+"p25": 580,
+"p75": 720
+},
+"selangor/subang-jaya/pinggiran-usj-1": {
+"k": 7,
+"lo": null,
+"med": 495,
+"n": 7,
+"p25": 495,
+"p75": 700
+},
+"selangor/subang-jaya/putra-heights": {
+"k": 48,
+"lo": 320,
+"med": 580,
+"n": 52,
+"p25": 550,
+"p75": 650
+},
+"selangor/subang-jaya/ss14": {
+"k": 48,
+"lo": 460,
+"med": 650,
+"n": 54,
+"p25": 600,
+"p75": 730
+},
+"selangor/subang-jaya/ss15": {
+"k": 48,
+"lo": 400,
+"med": 600,
+"n": 356,
+"p25": 530,
+"p75": 730
+},
+"selangor/subang-jaya/ss17": {
+"k": 13,
+"lo": 420,
+"med": 590,
+"n": 13,
+"p25": 440,
+"p75": 669
+},
+"selangor/subang-jaya/ss18": {
+"k": 48,
+"lo": 420,
+"med": 550,
+"n": 51,
+"p25": 470,
+"p75": 650
+},
+"selangor/subang-jaya/uep-subang-jaya": {
+"k": 48,
+"lo": null,
+"med": 652,
+"n": 265,
+"p25": 630,
+"p75": 680
+},
+"selangor/subang-jaya/usj": {
+"k": 48,
+"lo": 325,
+"med": 652,
+"n": 190,
+"p25": 570,
+"p75": 710
+}
+}

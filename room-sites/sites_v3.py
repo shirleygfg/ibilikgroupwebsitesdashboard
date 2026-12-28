@@ -104,6 +104,11 @@ add(city_site('biliksewakl.my', 'G-4QXY6SH0V8', 'kl', 'Kuala Lumpur', 'KL'))
 add(city_site('biliksewapj.my', 'G-SDZ2154X52', 'pj', 'Petaling Jaya', 'PJ'))
 add(city_site('biliksewasubang.my', 'G-B7K9R9GSCK', 'sj', 'Subang Jaya', 'Subang Jaya'))
 add(city_site('roomforrentkl.my', 'G-R68Z4G2QCC', 'kl', 'Kuala Lumpur', 'KL', en=True))
+# roomforrentkl.my: name iBilik in the title and keep the description under ~155 characters
+# (Search Console near miss "ibilik kl", approved by Shirley 28 Dec 2026).
+_c = SITES['roomforrentkl.my']
+_c['title'] = f"Room for Rent in KL from {S.rm(_c['lo'])} | {_c['n']:,} iBilik Rooms ({S.MON['en']})"
+_c['desc'] = f"{_c['n']:,} iBilik rooms for rent in KL from {S.rm(_c['lo'])} a month. See photos and prices in {', '.join(u['name'] for u in _c['units'][:3])} and more, then contact the owner."
 add(cluster_site('biliksewacyberjaya.my', 'G-1W422ZHS0J', 'cyberjaya', 'Cyberjaya dan sekitar', 'Cyberjaya', ['cyberjaya', 'putrajaya', 'seri-kembangan', 'puchong', 'bangi', 'kajang']))
 add(nation_site('biliksewamalaysia.my', 'G-6Y4RYFN4CK', 'Bilik Sewa Malaysia', compare=True,
                 title=f'Bilik Sewa Malaysia: Bandingkan 12 Bandar dari {S.rm(S.MY_LO)} | {S.MY_N:,} Bilik', sub=f'{S.MY_N:,} bilik di iBilik. Bandingkan harga bilik di 12 bandar utama, lihat gambar, terus hubungi pemilik.'))
